@@ -1,0 +1,94 @@
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt;
+  }
+
+  .app-header,
+  .app-footer,
+  .mobile-drawer,
+  .skip-link,
+  .no-print,
+  .filter-bar,
+  .page-title-bar__actions,
+  .btn,
+  .pagination,
+  .toast-container {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .page-main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-letterhead {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    text-align: center;
+    border-bottom: 2px solid #000000;
+    padding-bottom: 0.75rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .print-letterhead__title {
+    font-family: var(--font-serif);
+    font-size: 14pt;
+    font-weight: bold;
+    margin: 0;
+  }
+
+  .print-letterhead__sub {
+    font-size: 9.5pt;
+    margin: 0;
+  }
+
+  .card,
+  .table-wrapper,
+  .stat-card {
+    box-shadow: none !important;
+    border: 1px solid #000000 !important;
+    break-inside: avoid;
+  }
+
+  .data-table {
+    display: table !important;
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  .data-table thead {
+    display: table-header-group !important;
+  }
+
+  .data-table tbody {
+    display: table-row-group !important;
+  }
+
+  .data-table tr {
+    display: table-row !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .data-table th,
+  .data-table td {
+    display: table-cell !important;
+    border: 1px solid #000000 !important;
+    padding: 6px 8px !important;
+    color: #000000 !important;
+    text-align: left !important;
+  }
+
+  .data-table td::before {
+    content: none !important;
+  }
+}
