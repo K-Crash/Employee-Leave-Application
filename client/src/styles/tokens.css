@@ -1,0 +1,39 @@
+:root {
+  /* CvSU brand */
+  --cvsu-green-900: #053b1c;  /* footer, deep surfaces */
+  --cvsu-green-800: #075a2b;  /* HEADER background (main brand green) */
+  --cvsu-green-700: #0a7a38;  /* buttons, active nav, links on white */
+  --cvsu-green-600: #12923f;  /* hover */
+  --cvsu-green-100: #e3f2e8;  /* soft backgrounds, table header tint */
+  --cvsu-green-50:  #f2f9f4;  /* page background tint */
+  --cvsu-gold-500:  #f2b705;  /* accent bar under header, highlights, focus accents */
+  --cvsu-gold-600:  #d9a400;
+
+  /* Neutrals */
+  --text:        #1b2a22;
+  --text-muted:  #52615a;
+  --border:      #cfe0d5;
+  --surface:     #ffffff;
+  --bg:          #f6faf7;
+
+  /* Status (always paired with an icon + text label, never color alone) */
+  --status-pending-bg:  #fff4d6;
+  --status-pending-fg:  #7a5600;
+  --status-approved-bg: #dcf3e3;
+  --status-approved-fg: #0b5d2a;
+  --status-rejected-bg: #fde3e3;
+  --status-rejected-fg: #8f1d1d;
+  --danger: #b42318;
+  --danger-hover: #911b12;
+  --danger-bg: #fef3f2;
+
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow: 0 2px 8px rgba(5, 59, 28, 0.10);
+  --shadow-lg: 0 10px 28px rgba(5, 59, 28, 0.18);
+  --touch-min: 44px;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Merriweather', Georgia, 'Times New Roman', serif;
+  --max-width: 1240px;
+}
