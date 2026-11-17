@@ -1,0 +1,333 @@
+{
+  "info": {
+    "_postman_id": "c7a95f30-dc26-4b11-9c22-cvsu2026ceit",
+    "name": "CvSU-CEIT Employee Leave Application System API",
+    "description": "Complete Postman v2.1 collection for the Cavite State University (CEIT) Leave Application System (DCIT 26 Final Project). Includes valid and invalid test cases for Auth, Leave Applications, Leave Types, Employees, Dashboards, Reports, and Activity Logs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api",
+      "type": "string"
+    },
+    {
+      "key": "applicationId",
+      "value": "507f1f77bcf86cd799439011",
+      "type": "string"
+    },
+    {
+      "key": "leaveTypeId",
+      "value": "507f1f77bcf86cd799439012",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "507f1f77bcf86cd799439013",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Authentication",
+      "item": [
+        {
+          "name": "Register Employee (201 Valid)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Prof.Paolo Viray\",\n  \"email\": \"paolo.viray@cvsu.edu.ph\",\n  \"password\": \"Employee@12345\",\n  \"department\": \"Department of Information Technology\",\n  \"position\": \"Instructor\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Login as Employee (200 Valid)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"juan.delacruz@cvsu.edu.ph\",\n  \"password\": \"Employee@12345\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login as Administrator (200 Valid)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@cvsu.edu.ph\",\n  \"password\": \"Admin@12345\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login Invalid Password (401 Generic Error)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@cvsu.edu.ph\",\n  \"password\": \"WrongPassword999\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Get Current Session User (/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "Change Password (200 Valid)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"Employee@12345\",\n  \"newPassword\": \"Employee@12345\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/change-password"
+          }
+        },
+        {
+          "name": "Logout Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Leave Applications (Main Resource)",
+      "item": [
+        {
+          "name": "GET All Leave Applications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/applications?page=1&limit=10"
+          }
+        },
+        {
+          "name": "GET Leave Balances (Employee)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/applications/balance/me"
+          }
+        },
+        {
+          "name": "GET Leave Application by ID (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/applications/{{applicationId}}"
+          }
+        },
+        {
+          "name": "GET Leave Application Invalid ObjectId (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/applications/invalid-object-id"
+          }
+        },
+        {
+          "name": "POST Create Leave Application (201 Valid)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leaveType\": \"{{leaveTypeId}}\",\n  \"startDate\": \"2026-12-07\",\n  \"endDate\": \"2026-12-08\",\n  \"reason\": \"Attending family milestone and scheduled personal errands in Cavite.\"\n}"
+            },
+            "url": "{{baseUrl}}/applications"
+          }
+        },
+        {
+          "name": "POST Create Leave Application Invalid Dates (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leaveType\": \"{{leaveTypeId}}\",\n  \"startDate\": \"2026-12-10\",\n  \"endDate\": \"2026-12-05\",\n  \"reason\": \"Invalid date range where endDate is earlier than startDate.\"\n}"
+            },
+            "url": "{{baseUrl}}/applications"
+          }
+        },
+        {
+          "name": "PUT Update Pending Application (200)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leaveType\": \"{{leaveTypeId}}\",\n  \"startDate\": \"2026-12-07\",\n  \"endDate\": \"2026-12-09\",\n  \"reason\": \"Updated leave reason while application status is still Pending.\"\n}"
+            },
+            "url": "{{baseUrl}}/applications/{{applicationId}}"
+          }
+        },
+        {
+          "name": "PATCH Admin Review Application — Approve (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Approved\",\n  \"adminRemarks\": \"Approved by CEIT Dean's Office.\"\n}"
+            },
+            "url": "{{baseUrl}}/applications/{{applicationId}}/review"
+          }
+        },
+        {
+          "name": "PATCH Admin Review — Reject Without Remarks (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Rejected\",\n  \"adminRemarks\": \"\"\n}"
+            },
+            "url": "{{baseUrl}}/applications/{{applicationId}}/review"
+          }
+        },
+        {
+          "name": "DELETE Cancel / Delete Leave Application (200)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "url": "{{baseUrl}}/applications/{{applicationId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Leave Types",
+      "item": [
+        {
+          "name": "GET Leave Types",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/leave-types?all=true"
+          }
+        },
+        {
+          "name": "POST Create Leave Type (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeName\": \"Sabbatical Research Leave\",\n  \"maxDaysPerYear\": 60,\n  \"description\": \"Approved faculty sabbatical leave for research publication.\",\n  \"requiresDocument\": true,\n  \"isActive\": true\n}"
+            },
+            "url": "{{baseUrl}}/leave-types"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Employees, Dashboards, Reports & Audit Logs",
+      "item": [
+        {
+          "name": "GET Employees (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/users?page=1&limit=10"
+          }
+        },
+        {
+          "name": "GET Admin Dashboard Metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/dashboard/admin"
+          }
+        },
+        {
+          "name": "GET Employee Dashboard Metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/dashboard/employee"
+          }
+        },
+        {
+          "name": "GET Leave Report (JSON)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reports/leaves"
+          }
+        },
+        {
+          "name": "GET Leave Report (CSV Download)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reports/leaves?format=csv"
+          }
+        },
+        {
+          "name": "GET Security Activity Logs (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/logs?page=1&limit=20"
+          }
+        }
+      ]
+    }
+  ]
+}
