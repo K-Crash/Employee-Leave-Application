@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600">
+  <rect width="960" height="600" fill="#f2f9f4"/>
+  <!-- Header -->
+  <rect width="960" height="72" fill="#075a2b"/>
+  <rect y="72" width="960" height="4" fill="#f2b705"/>
+  <circle cx="44" cy="36" r="22" fill="#0a7a38" stroke="#f2b705" stroke-width="2"/>
+  <text x="80" y="30" fill="#ffffff" font-family="Georgia, serif" font-weight="bold" font-size="16">CAVITE STATE UNIVERSITY — CEIT</text>
+  <text x="80" y="50" fill="#f2b705" font-family="sans-serif" font-size="12">Leave Application System for Staff / Instructors / Professors</text>
+
+  <!-- Centered Login Card -->
+  <rect x="280" y="120" width="400" height="400" rx="10" fill="#ffffff" stroke="#cfe0d5" stroke-width="2"/>
+  <rect x="280" y="120" width="400" height="6" rx="3" fill="#075a2b"/>
+  <circle cx="480" cy="175" r="28" fill="#075a2b" stroke="#f2b705" stroke-width="2"/>
+  <text x="480" y="225" text-anchor="middle" fill="#053b1c" font-family="sans-serif" font-weight="bold" font-size="18">CvSU-CEIT Leave Portal</text>
+  <text x="315" y="265" fill="#1b2a22" font-family="sans-serif" font-size="12" font-weight="bold">Email Address *</text>
+  <rect x="315" y="275" width="330" height="38" rx="6" fill="#ffffff" stroke="#cfe0d5"/>
+  <text x="315" y="335" fill="#1b2a22" font-family="sans-serif" font-size="12" font-weight="bold">Password *</text>
+  <rect x="315" y="345" width="330" height="38" rx="6" fill="#ffffff" stroke="#cfe0d5"/>
+  <rect x="315" y="405" width="330" height="44" rx="6" fill="#0a7a38"/>
+  <text x="480" y="432" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-weight="bold" font-size="14">Sign In to Portal</text>
+  <text x="480" y="480" text-anchor="middle" fill="#0a7a38" font-family="sans-serif" font-size="12">New faculty or staff? Create an Employee Account</text>
+
+  <!-- Footer -->
+  <rect y="560" width="960" height="40" fill="#053b1c"/>
+  <text x="480" y="585" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="12">Wireframe 1: Desktop Login Page (1280px) — CvSU Green Theme</text>
+</svg>

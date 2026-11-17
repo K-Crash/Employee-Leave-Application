@@ -1,0 +1,198 @@
+### ============================================================================
+### CvSU-CEIT Employee Leave Application System — REST Client / Thunder Client
+### Base URL: http://localhost:5000/api
+### ============================================================================
+
+@baseUrl = http://localhost:5000/api
+@applicationId = 507f1f77bcf86cd799439011
+@leaveTypeId = 507f1f77bcf86cd799439012
+@userId = 507f1f77bcf86cd799439013
+
+### 1. Health Check (200 OK)
+GET {{baseUrl}}/health
+Accept: application/json
+
+### 2. Register New Employee Account (201 Created — role injection ignored)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "name": "Engr.Kyla Marayag",
+  "email": "kyla.marayag@cvsu.edu.ph",
+  "password": "Employee@12345",
+  "department": "Department of Information Technology",
+  "position": "Instructor",
+  "role": "admin"
+}
+
+### 3. Register Invalid Weak Password (400 Bad Request)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "name": "Weak User",
+  "email": "weak@cvsu.edu.ph",
+  "password": "123",
+  "department": "Department of Information Technology",
+  "position": "Staff"
+}
+
+### 4. Login as Employee (200 OK — sets httpOnly session cookie)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "email": "juan.delacruz@cvsu.edu.ph",
+  "password": "Employee@12345"
+}
+
+### 5. Login as Administrator (200 OK)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "email": "admin@cvsu.edu.ph",
+  "password": "Admin@12345"
+}
+
+### 6. Login with Wrong Password (401 Unauthorized — generic message)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "email": "admin@cvsu.edu.ph",
+  "password": "WrongPassword123"
+}
+
+### 7. NoSQL Injection Attempt on Login (400/401 Blocked)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "email": { "$gt": "" },
+  "password": "Admin@12345"
+}
+
+### 8. Get Current Authenticated User (200 OK / 401 if not logged in)
+GET {{baseUrl}}/auth/me
+Accept: application/json
+
+### 9. Get Employee Leave Balances (200 OK)
+GET {{baseUrl}}/applications/balance/me
+Accept: application/json
+
+### 10. List Leave Applications (200 OK)
+GET {{baseUrl}}/applications?page=1&limit=10
+Accept: application/json
+
+### 11. Create Leave Application — Valid (201 Created)
+POST {{baseUrl}}/applications
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "leaveType": "{{leaveTypeId}}",
+  "startDate": "2026-12-14",
+  "endDate": "2026-12-15",
+  "reason": "Personal vacation leave following completion of semester grading sheets."
+}
+
+### 12. Create Leave Application — Invalid End Date < Start Date (400 Bad Request)
+POST {{baseUrl}}/applications
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "leaveType": "{{leaveTypeId}}",
+  "startDate": "2026-12-20",
+  "endDate": "2026-12-15",
+  "reason": "Testing validation error when endDate precedes startDate."
+}
+
+### 13. Get Leave Application by ID — Invalid ObjectId (400 Bad Request)
+GET {{baseUrl}}/applications/not-a-valid-id
+Accept: application/json
+
+### 14. Get Leave Application by ID — Non-existent ObjectId (404 Not Found)
+GET {{baseUrl}}/applications/507f1f77bcf86cd799439099
+Accept: application/json
+
+### 15. Update Pending Leave Application (200 OK)
+PUT {{baseUrl}}/applications/{{applicationId}}
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "leaveType": "{{leaveTypeId}}",
+  "startDate": "2026-12-14",
+  "endDate": "2026-12-16",
+  "reason": "Updated leave application reason while status is still Pending."
+}
+
+### 16. Admin Review — Reject Without Remarks (400 Bad Request)
+PATCH {{baseUrl}}/applications/{{applicationId}}/review
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "status": "Rejected",
+  "adminRemarks": ""
+}
+
+### 17. Admin Review — Approve Application (200 OK)
+PATCH {{baseUrl}}/applications/{{applicationId}}/review
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "status": "Approved",
+  "adminRemarks": "Approved by CEIT Dean's Office."
+}
+
+### 18. Delete / Cancel Leave Application (200 OK)
+DELETE {{baseUrl}}/applications/{{applicationId}}
+X-Requested-With: XMLHttpRequest
+
+### 19. List Leave Types (200 OK)
+GET {{baseUrl}}/leave-types?all=true
+Accept: application/json
+
+### 20. List Users / Employees — Admin Only (200 OK / 403 for Employee)
+GET {{baseUrl}}/users?page=1&limit=10
+Accept: application/json
+
+### 21. Update Own Profile — Permitted Fields Only (200 OK)
+PATCH {{baseUrl}}/users/me/profile
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{
+  "name": "Dr. Juan Dela Cruz",
+  "department": "Department of Information Technology",
+  "position": "Professor"
+}
+
+### 22. Admin Dashboard Metrics (200 OK)
+GET {{baseUrl}}/dashboard/admin
+Accept: application/json
+
+### 23. Leave Report Summary & Rows (200 OK)
+GET {{baseUrl}}/reports/leaves
+Accept: application/json
+
+### 24. Leave Report CSV Export (200 OK text/csv)
+GET {{baseUrl}}/reports/leaves?format=csv
+
+### 25. Security Activity Logs — Admin Only (200 OK)
+GET {{baseUrl}}/logs?page=1&limit=20
+Accept: application/json
+
+### 26. Logout Session (200 OK)
+POST {{baseUrl}}/auth/logout
+X-Requested-With: XMLHttpRequest
