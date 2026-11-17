@@ -1,0 +1,23 @@
+{
+  "name": "cvsu-leave-application-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Leave Application System for Staff / Instructors / Professors — Cavite State University (CEIT) DCIT 26 Final Project",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n API,CLIENT -c green,gold \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "server": "npm --prefix server run dev",
+    "client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start",
+    "seed": "npm --prefix server run seed",
+    "test": "npm --prefix server test",
+    "test:persistence": "npm --prefix server run test:persistence"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
