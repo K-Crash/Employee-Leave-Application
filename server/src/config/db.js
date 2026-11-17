@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const env = require('./env');
+const { closeSessionStore } = require('./session');
 
 mongoose.set('strictQuery', true);
 
@@ -18,6 +19,7 @@ async function connectDB(customUri) {
 }
 
 async function disconnectDB() {
+  await closeSessionStore();
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
   }
