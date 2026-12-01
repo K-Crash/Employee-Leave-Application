@@ -1,61 +1,25 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { updateMyProfileApi } from '../../api/users';
 import { changePasswordApi } from '../../api/auth';
 import PageContainer from '../../components/layout/PageContainer';
 import PageTitle from '../../components/layout/PageTitle';
 import Card from '../../components/ui/Card';
 import FormField from '../../components/ui/FormField';
 import Input from '../../components/ui/Input';
-import Select from '../../components/ui/Select';
 import Button from '../../components/ui/Button';
-import {
-  CEIT_DEPARTMENTS,
-  formatDateTime,
-} from '../../components/features/dateFormatters';
+import { formatDateTime } from '../../components/features/dateFormatters';
 
 export default function ProfilePage() {
-  const { user, setUser } = useAuth();
+  const { user } = useAuth();
   const { showToast } = useToast();
-
-  const [name, setName] = useState(user?.name || '');
-  const [department, setDepartment] = useState(
-    user?.department || CEIT_DEPARTMENTS[0]
-  );
-  const [position, setPosition] = useState(user?.position || 'Instructor');
-  const [profileSaving, setProfileSaving] = useState(false);
-  const [profileError, setProfileError] = useState('');
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [pwdSaving, setPwdSaving] = useState(false);
   const [pwdError, setPwdError] = useState('');
-
-  const handleSaveProfile = async (e) => {
-    e.preventDefault();
-    setProfileError('');
-    if (name.trim().length < 2) {
-      setProfileError('Full name must be at least 2 characters.');
-      return;
-    }
-
-    setProfileSaving(true);
-    try {
-      const res = await updateMyProfileApi({
-        name: name.trim(),
-        department,
-        position,
-      });
-      setUser(res.data);
-      showToast('Profile information updated successfully.', 'success');
-    } catch (err) {
-      setProfileError(err.message || 'Failed to update profile.');
-    } finally {
-      setProfileSaving(false);
-    }
-  };
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
@@ -102,88 +66,88 @@ export default function ProfilePage() {
     <PageContainer>
       <PageTitle
         title="My Account Profile"
-        subtitle="View your CvSU-CEIT account information, update permitted profile details, or change your password."
+        subtitle="View your registered CvSU-CEIT account information or update your account password."
+        actions={
+          user?.role === 'admin' ? (
+            <Link to="/admin/employees" className="btn btn--primary">
+              Manage Employee Profiles →
+            </Link>
+          ) : null
+        }
       />
 
       <div className="two-col-grid">
-        <Card title="Personal & Department Details">
-          {profileError && (
-            <div
-              className="state-box state-box--error"
-              style={{ padding: '0.75rem 1rem', marginBottom: '1rem', textAlign: 'left' }}
-              role="alert"
-            >
-              {profileError}
-            </div>
-          )}
+        <Card title="Personal & Department Details (Read-Only)">
+          <p className="text-muted" style={{ fontSize: '0.86rem', marginBottom: '1rem' }}>
+            {user?.role === 'admin'
+              ? 'To edit employee profile information (full name, CEIT department, or position), open the Employees directory.'
+              : "Profile details are managed exclusively by the CEIT Dean's Office Administrator. Contact the administrator if any information requires updating."}
+          </p>
 
-          <form onSubmit={handleSaveProfile} noValidate>
-            <FormField
+          <FormField id="prof-name" label="Registered Full Name">
+            <Input
+              id="prof-name"
+              value={user?.name || ''}
+              disabled
+              readOnly
+            />
+          </FormField>
+
+          <FormField id="prof-email" label="University Email Address">
+            <Input
               id="prof-email"
-              label="University Email Address (Read-Only)"
-            >
-              <Input id="prof-email" value={user?.email || ''} disabled />
-            </FormField>
+              value={user?.email || ''}
+              disabled
+              readOnly
+            />
+          </FormField>
 
-            <FormField id="prof-role" label="Assigned System Role (Read-Only)">
-              <Input
-                id="prof-role"
-                value={
-                  user?.role === 'admin'
-                    ? "Administrator (CEIT Dean's Office)"
-                    : 'Employee (Faculty / Staff)'
-                }
-                disabled
-              />
-            </FormField>
+          <FormField id="prof-role" label="Assigned System Role">
+            <Input
+              id="prof-role"
+              value={
+                user?.role === 'admin'
+                  ? "Administrator (CEIT Dean's Office)"
+                  : 'Employee (Faculty / Staff)'
+              }
+              disabled
+              readOnly
+            />
+          </FormField>
 
-            <FormField id="prof-name" label="Full Name" required>
-              <Input
-                id="prof-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </FormField>
+          <FormField id="prof-sex" label="Sex">
+            <Input
+              id="prof-sex"
+              value={
+                user?.sex ||
+                'Not Set — Please contact the administrator to update your profile.'
+              }
+              disabled
+              readOnly
+            />
+          </FormField>
 
-            <FormField id="prof-dept" label="CEIT Department / Unit" required>
-              <Select
-                id="prof-dept"
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-              >
-                {CEIT_DEPARTMENTS.map((dept) => (
-                  <option key={dept} value={dept}>
-                    {dept}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
+          <FormField id="prof-dept" label="Assigned CEIT Department / Unit">
+            <Input
+              id="prof-dept"
+              value={user?.department || ''}
+              disabled
+              readOnly
+            />
+          </FormField>
 
-            <FormField id="prof-pos" label="Position" required>
-              <Select
-                id="prof-pos"
-                value={position}
-                onChange={(e) => setPosition(e.target.value)}
-              >
-                <option value="Professor">Professor</option>
-                <option value="Instructor">Instructor</option>
-                <option value="Staff">University Staff</option>
-                {user?.role === 'admin' && (
-                  <option value="Administrator">Administrator</option>
-                )}
-              </Select>
-            </FormField>
+          <FormField id="prof-pos" label="Assigned Position">
+            <Input
+              id="prof-pos"
+              value={user?.position || ''}
+              disabled
+              readOnly
+            />
+          </FormField>
 
-            <p className="text-muted" style={{ fontSize: '0.82rem' }}>
-              Last Login: {formatDateTime(user?.lastLoginAt)}
-            </p>
-
-            <div className="form-actions">
-              <Button type="submit" variant="primary" loading={profileSaving}>
-                Save Profile Changes
-              </Button>
-            </div>
-          </form>
+          <p className="text-muted" style={{ fontSize: '0.82rem', marginTop: '0.75rem', marginBottom: 0 }}>
+            Last Login: <strong>{formatDateTime(user?.lastLoginAt)}</strong>
+          </p>
         </Card>
 
         <Card title="Change Account Password">

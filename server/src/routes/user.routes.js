@@ -8,8 +8,12 @@ const router = express.Router();
 
 router.use(requireAuth);
 
-// Self-service profile update (any authenticated user) — must precede /:id
-router.patch('/me/profile', usersController.updateMyProfile);
+// Profile update restricted to administrators only
+router.patch(
+  '/me/profile',
+  requireRole('admin'),
+  usersController.updateMyProfile
+);
 
 // Admin-only employee management endpoints
 router.get('/', requireRole('admin'), usersController.listUsers);
@@ -25,6 +29,12 @@ router.put(
   requireRole('admin'),
   validateObjectId('id'),
   usersController.updateUser
+);
+router.patch(
+  '/:id/verify',
+  requireRole('admin'),
+  validateObjectId('id'),
+  usersController.verifyUserAccount
 );
 router.delete(
   '/:id',

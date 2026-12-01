@@ -15,12 +15,19 @@ export default function EmployeeForm({
   const [email, setEmail] = useState(initialValues?.email || '');
   const [password, setPassword] = useState('');
   const [department, setDepartment] = useState(
-    initialValues?.department || CEIT_DEPARTMENTS[0]
+    initialValues?.department &&
+      CEIT_DEPARTMENTS.includes(initialValues.department)
+      ? initialValues.department
+      : CEIT_DEPARTMENTS[0]
   );
   const [position, setPosition] = useState(
     initialValues?.position || 'Instructor'
   );
+  const [sex, setSex] = useState(initialValues?.sex || '');
   const [role, setRole] = useState(initialValues?.role || 'employee');
+  const [accountStatus, setAccountStatus] = useState(
+    initialValues?.accountStatus || 'Approved'
+  );
   const [isActive, setIsActive] = useState(
     initialValues?.isActive !== undefined ? initialValues.isActive : true
   );
@@ -50,8 +57,11 @@ export default function EmployeeForm({
           'Password must be at least 8 characters and include uppercase, lowercase, and a number.';
       }
     }
-    if (department.trim().length < 2) {
-      errs.department = 'Department is required.';
+    if (!CEIT_DEPARTMENTS.includes(department)) {
+      errs.department = 'Please select a valid CEIT department.';
+    }
+    if (role === 'employee' && sex !== 'Male' && sex !== 'Female') {
+      errs.sex = 'Please select Male or Female for employee accounts.';
     }
 
     setFieldErrors(errs);
@@ -59,13 +69,17 @@ export default function EmployeeForm({
 
     setSubmitting(true);
     try {
+      const effectiveIsActive =
+        accountStatus === 'Approved' ? Boolean(isActive) : false;
       const payload = {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         department: department.trim(),
         position,
+        sex: sex || null,
         role,
-        isActive,
+        accountStatus,
+        isActive: effectiveIsActive,
       };
       if (!isEdit || password.length > 0) {
         payload.password = password;
@@ -171,6 +185,28 @@ export default function EmployeeForm({
         </FormField>
 
         <FormField
+          id="emp-sex"
+          label="Sex"
+          required={role === 'employee'}
+          error={fieldErrors.sex}
+          hint="Determines statutory parental leave eligibility (Maternity Leave for Female, Paternity Leave for Male)."
+        >
+          <Select
+            id="emp-sex"
+            value={sex}
+            error={fieldErrors.sex}
+            onChange={(e) => {
+              setSex(e.target.value);
+              setFieldErrors((prev) => ({ ...prev, sex: '' }));
+            }}
+          >
+            <option value="">-- Select Sex --</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+          </Select>
+        </FormField>
+
+        <FormField
           id="emp-role"
           label="System Role"
           required
@@ -188,17 +224,26 @@ export default function EmployeeForm({
         </FormField>
 
         <FormField
-          id="emp-status"
-          label="Account Status"
+          id="emp-verification-status"
+          label="Account Verification Status"
           required
         >
           <Select
-            id="emp-status"
-            value={isActive ? 'true' : 'false'}
-            onChange={(e) => setIsActive(e.target.value === 'true')}
+            id="emp-verification-status"
+            value={accountStatus}
+            onChange={(e) => {
+              const next = e.target.value;
+              setAccountStatus(next);
+              if (next === 'Approved') {
+                setIsActive(true);
+              } else {
+                setIsActive(false);
+              }
+            }}
           >
-            <option value="true">Active (Can Sign In)</option>
-            <option value="false">Inactive (Deactivated)</option>
+            <option value="Approved">Approved (Verified &amp; Eligible to Log In)</option>
+            <option value="Pending Verification">Pending Verification</option>
+            <option value="Rejected">Rejected</option>
           </Select>
         </FormField>
 

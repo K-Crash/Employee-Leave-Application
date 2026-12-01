@@ -4,14 +4,47 @@ import ResponsiveTable from '../ui/ResponsiveTable';
 import Button from '../ui/Button';
 import { formatDate } from './dateFormatters';
 
+export function renderAccountStatusBadge(user) {
+  const status = user?.accountStatus || 'Approved';
+  if (status === 'Pending Verification') {
+    return (
+      <span className="status-badge status-badge--pending">
+        ⏳ Pending Verification
+      </span>
+    );
+  }
+  if (status === 'Rejected') {
+    return (
+      <span className="status-badge status-badge--rejected">
+        ✖ Rejected
+      </span>
+    );
+  }
+  if (user?.isActive) {
+    return (
+      <span className="status-badge status-badge--approved">
+        ✔ Approved
+      </span>
+    );
+  }
+  return (
+    <span className="status-badge status-badge--rejected">
+      ✖ Inactive
+    </span>
+  );
+}
+
 export default function EmployeeTable({
   users = [],
   currentUserId,
   onToggleActive,
+  onApproveAccount,
+  onRejectAccount,
   onDelete,
 }) {
   const headers = [
     'Name & Email',
+    'Sex',
     'Department',
     'Position',
     'Role',
@@ -24,6 +57,9 @@ export default function EmployeeTable({
     <ResponsiveTable headers={headers}>
       {users.map((u) => {
         const isSelf = String(u._id) === String(currentUserId);
+        const status = u.accountStatus || 'Approved';
+        const isPendingVerification = status === 'Pending Verification';
+
         return (
           <tr key={u._id}>
             <td data-label="Name & Email">
@@ -34,22 +70,15 @@ export default function EmployeeTable({
                 {u.email}
               </div>
             </td>
+            <td data-label="Sex">
+              {u.sex || <span className="text-muted">Not Set</span>}
+            </td>
             <td data-label="Department">{u.department || '—'}</td>
             <td data-label="Position">{u.position || '—'}</td>
             <td data-label="Role">
               <span className="role-badge">{u.role}</span>
             </td>
-            <td data-label="Account Status">
-              {u.isActive ? (
-                <span className="status-badge status-badge--approved">
-                  ✔ Active
-                </span>
-              ) : (
-                <span className="status-badge status-badge--rejected">
-                  ✖ Inactive
-                </span>
-              )}
-            </td>
+            <td data-label="Account Status">{renderAccountStatusBadge(u)}</td>
             <td data-label="Created">{formatDate(u.created_at)}</td>
             <td data-label="Actions">
               <div className="table-actions">
@@ -65,15 +94,36 @@ export default function EmployeeTable({
                 >
                   Edit
                 </Link>
-                {!isSelf && onToggleActive && (
+                {!isSelf && isPendingVerification && onApproveAccount && (
                   <Button
-                    variant="secondary"
+                    variant="primary"
                     size="sm"
-                    onClick={() => onToggleActive(u)}
+                    onClick={() => onApproveAccount(u)}
                   >
-                    {u.isActive ? 'Deactivate' : 'Activate'}
+                    ✔ Approve
                   </Button>
                 )}
+                {!isSelf && isPendingVerification && onRejectAccount && (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => onRejectAccount(u)}
+                  >
+                    ✖ Reject
+                  </Button>
+                )}
+                {!isSelf &&
+                  !isPendingVerification &&
+                  status === 'Approved' &&
+                  onToggleActive && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => onToggleActive(u)}
+                    >
+                      {u.isActive ? 'Deactivate' : 'Activate'}
+                    </Button>
+                  )}
                 {!isSelf && onDelete && (
                   <Button
                     variant="danger"

@@ -4,6 +4,15 @@ const validator = require('validator');
 
 const USER_ROLES = ['employee', 'admin'];
 const USER_POSITIONS = ['Professor', 'Instructor', 'Staff', 'Administrator'];
+const USER_SEXES = ['Male', 'Female'];
+const ACCOUNT_STATUSES = ['Pending Verification', 'Approved', 'Rejected'];
+const CEIT_DEPARTMENTS = [
+  'Department of Agriculture and Food Engineering (DAFE)',
+  'Department of Civil Engineering (DCEA)',
+  'Department of Computer, Electronics, and Electrical Engineering (DCEEE)',
+  'Department of Industrial Engineering and Technology (DIET)',
+  'Department of Information Technology (DIT)',
+];
 
 const userSchema = new mongoose.Schema(
   {
@@ -59,9 +68,42 @@ const userSchema = new mongoose.Schema(
       },
       default: 'Instructor',
     },
+    sex: {
+      type: String,
+      enum: {
+        values: ['Male', 'Female', null],
+        message: 'Sex must be either Male or Female.',
+      },
+      default: null,
+    },
     isActive: {
       type: Boolean,
       default: true,
+    },
+    accountStatus: {
+      type: String,
+      enum: {
+        values: ACCOUNT_STATUSES,
+        message:
+          'Account status must be Pending Verification, Approved, or Rejected.',
+      },
+      default: 'Approved',
+      index: true,
+    },
+    rejectionReason: {
+      type: String,
+      trim: true,
+      maxlength: [500, 'Rejection reason must not exceed 500 characters.'],
+      default: '',
+    },
+    verifiedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    verifiedAt: {
+      type: Date,
+      default: null,
     },
     lastLoginAt: {
       type: Date,
@@ -111,3 +153,6 @@ const User = mongoose.model('User', userSchema);
 module.exports = User;
 module.exports.USER_ROLES = USER_ROLES;
 module.exports.USER_POSITIONS = USER_POSITIONS;
+module.exports.USER_SEXES = USER_SEXES;
+module.exports.ACCOUNT_STATUSES = ACCOUNT_STATUSES;
+module.exports.CEIT_DEPARTMENTS = CEIT_DEPARTMENTS;

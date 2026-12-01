@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const LeaveType = require('../models/LeaveType');
 const LeaveApplication = require('../models/LeaveApplication');
+const { isLeaveTypeAllowedForSex } = require('./parentalLeave');
 
 function getYearBoundsUtc(year) {
   const targetYear = Number(year) || new Date().getUTCFullYear();
@@ -18,11 +19,20 @@ function getYearBoundsUtc(year) {
  */
 async function getLeaveBalancesForUser(
   userId,
-  { year, excludeApplicationId = null, includeInactiveTypes = false } = {}
+  {
+    year,
+    excludeApplicationId = null,
+    includeInactiveTypes = false,
+    userSex,
+    filterBySex = false,
+  } = {}
 ) {
   const { year: targetYear, startOfYear, endOfYear } = getYearBoundsUtc(year);
   const typeFilter = includeInactiveTypes ? {} : { isActive: true };
-  const leaveTypes = await LeaveType.find(typeFilter).sort({ typeName: 1 }).lean();
+  let leaveTypes = await LeaveType.find(typeFilter).sort({ typeName: 1 }).lean();
+  if (filterBySex) {
+    leaveTypes = leaveTypes.filter((lt) => isLeaveTypeAllowedForSex(lt, userSex));
+  }
 
   const appFilter = {
     applicant: new mongoose.Types.ObjectId(String(userId)),

@@ -17,9 +17,16 @@ const {
 let adminUser;
 let empA;
 let empB;
+let empNoSex;
 let vacationType;
 let specialType;
 let maternityType;
+let paternityType;
+
+const VALID_PDF_BUFFER = Buffer.from(
+  '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n',
+  'utf8'
+);
 
 function getFutureWeekday(offsetDays) {
   const d = toUtcMidnight(new Date());
@@ -51,8 +58,9 @@ beforeEach(async () => {
     email: 'alpha@cvsu.edu.ph',
     password: 'Employee@12345',
     role: 'employee',
-    department: 'Department of Information Technology',
+    department: 'Department of Information Technology (DIT)',
     position: 'Professor',
+    sex: 'Female',
   });
 
   empB = await User.create({
@@ -60,8 +68,19 @@ beforeEach(async () => {
     email: 'beta@cvsu.edu.ph',
     password: 'Employee@12345',
     role: 'employee',
-    department: 'Department of Computer Science',
+    department: 'Department of Civil Engineering (DCEA)',
     position: 'Instructor',
+    sex: 'Male',
+  });
+
+  empNoSex = await User.create({
+    name: 'Existing Legacy Employee',
+    email: 'legacy@cvsu.edu.ph',
+    password: 'Employee@12345',
+    role: 'employee',
+    department: 'Department of Information Technology (DIT)',
+    position: 'Staff',
+    sex: null,
   });
 
   vacationType = await LeaveType.create({
@@ -81,6 +100,13 @@ beforeEach(async () => {
   maternityType = await LeaveType.create({
     typeName: 'Maternity Leave',
     maxDaysPerYear: 105,
+    requiresDocument: true,
+    isActive: true,
+  });
+
+  paternityType = await LeaveType.create({
+    typeName: 'Paternity Leave',
+    maxDaysPerYear: 7,
     requiresDocument: true,
     isActive: true,
   });
@@ -342,5 +368,188 @@ describe('Leave Applications CRUD, Privacy, Overlap, Balance, and Review Workflo
     const vacBal = balRes.body.data.find((b) => b.typeName === 'Vacation Leave');
     expect(vacBal.usedDays).toBe(1);
     expect(vacBal.remainingDays).toBe(14);
+  });
+
+  test('Gender-based Parental Leave (RA 11210 & RA 8187): Female sees Maternity only, Male sees Paternity only, Missing sex blocked safely, Statutory eligibility validated', async () => {
+    const { agent: femaleAgent } = await createLoggedInAgent({
+      email: empA.email,
+      password: 'Employee@12345',
+    });
+    const { agent: maleAgent } = await createLoggedInAgent({
+      email: empB.email,
+      password: 'Employee@12345',
+    });
+    const { agent: legacyAgent } = await createLoggedInAgent({
+      email: empNoSex.email,
+      password: 'Employee@12345',
+    });
+    const { agent: adminAgent } = await createLoggedInAgent({
+      email: adminUser.email,
+      password: 'Admin@12345',
+    });
+
+    // 1. Dashboard & Leave Types filtering by Sex
+    const femaleDash = await femaleAgent.get('/api/dashboard/employee');
+    expect(femaleDash.status).toBe(200);
+    expect(femaleDash.body.data.parentalLeaveSummary.eligibleParentalType).toBe(
+      'Maternity Leave'
+    );
+    expect(
+      femaleDash.body.data.balances.some((b) => b.typeName === 'Maternity Leave')
+    ).toBe(true);
+    expect(
+      femaleDash.body.data.balances.some((b) => b.typeName === 'Paternity Leave')
+    ).toBe(false);
+
+    const maleDash = await maleAgent.get('/api/dashboard/employee');
+    expect(maleDash.status).toBe(200);
+    expect(maleDash.body.data.parentalLeaveSummary.eligibleParentalType).toBe(
+      'Paternity Leave'
+    );
+    expect(
+      maleDash.body.data.balances.some((b) => b.typeName === 'Paternity Leave')
+    ).toBe(true);
+    expect(
+      maleDash.body.data.balances.some((b) => b.typeName === 'Maternity Leave')
+    ).toBe(false);
+
+    const legacyDash = await legacyAgent.get('/api/dashboard/employee');
+    expect(legacyDash.status).toBe(200);
+    expect(legacyDash.body.data.parentalLeaveSummary.eligibleParentalType).toBeNull();
+    expect(
+      legacyDash.body.data.balances.some((b) => /maternity|paternity/i.test(b.typeName))
+    ).toBe(false);
+
+    // 2. Backend blocks cross-sex and missing-sex parental leave submissions (403)
+    const femalePatBlocked = await femaleAgent
+      .post('/api/applications')
+      .set(CSRF_HEADER)
+      .send({
+        leaveType: String(paternityType._id),
+        startDate: '2026-12-07',
+        endDate: '2026-12-11',
+        reason: 'Female employee attempting paternity leave must be blocked.',
+      });
+    expect(femalePatBlocked.status).toBe(403);
+
+    const maleMatBlocked = await maleAgent
+      .post('/api/applications')
+      .set(CSRF_HEADER)
+      .send({
+        leaveType: String(maternityType._id),
+        startDate: '2026-12-07',
+        endDate: '2026-12-11',
+        reason: 'Male employee attempting maternity leave must be blocked.',
+      });
+    expect(maleMatBlocked.status).toBe(403);
+
+    const legacyMatBlocked = await legacyAgent
+      .post('/api/applications')
+      .set(CSRF_HEADER)
+      .send({
+        leaveType: String(maternityType._id),
+        startDate: '2026-12-07',
+        endDate: '2026-12-11',
+        reason: 'Missing sex employee attempting maternity leave must be blocked.',
+      });
+    expect(legacyMatBlocked.status).toBe(403);
+
+    // 3. Female Miscarriage > 60 calendar days rejected (400), <= 60 accepted (201)
+    const miscarriageTooLong = await femaleAgent
+      .post('/api/applications')
+      .set(CSRF_HEADER)
+      .field('leaveType', String(maternityType._id))
+      .field('parentalCategory', 'Miscarriage / Emergency Termination of Pregnancy')
+      .field('startDate', '2026-12-01')
+      .field('endDate', '2027-02-20')
+      .field('reason', 'Miscarriage requesting more than 60 calendar days should fail.')
+      .attach('document', VALID_PDF_BUFFER, {
+        filename: 'medcert.pdf',
+        contentType: 'application/pdf',
+      });
+    expect(miscarriageTooLong.status).toBe(400);
+
+    // 4. Female Solo Parent Additional Leave (+15 days -> 120 calendar days, Pending Admin Verification)
+    const soloMatRes = await femaleAgent
+      .post('/api/applications')
+      .set(CSRF_HEADER)
+      .field('leaveType', String(maternityType._id))
+      .field('parentalCategory', 'Solo Parent Additional Leave')
+      .field('expectedDeliveryDate', '2026-12-05')
+      .field('isSoloParent', 'Yes')
+      .field('hasSoloParentId', 'Yes')
+      .field('soloParentIdNumber', 'SP-2026-0042')
+      .field('startDate', '2026-12-01')
+      .field('endDate', '2027-03-20')
+      .field('reason', 'Solo mother maternity leave with Solo Parent ID for verification.')
+      .attach('document', VALID_PDF_BUFFER, {
+        filename: 'soloparent_doc.pdf',
+        contentType: 'application/pdf',
+      });
+    expect(soloMatRes.status).toBe(201);
+    expect(soloMatRes.body.data.status).toBe('Pending');
+    expect(soloMatRes.body.data.durationUnit).toBe('calendar');
+    expect(soloMatRes.body.data.compensationType).toBe('Full Pay');
+    expect(soloMatRes.body.data.maternityDetails.soloParentIdNumber).toBe('SP-2026-0042');
+
+    // 5. Qualified Male Paternity Leave (RA 8187 -> statutoryEligible: true)
+    const qualifiedPatRes = await maleAgent
+      .post('/api/applications')
+      .set(CSRF_HEADER)
+      .field('leaveType', String(paternityType._id))
+      .field('civilStatus', 'Married')
+      .field('isLegallyMarried', 'Yes')
+      .field('spouseName', 'Elena Beta')
+      .field('isCohabitingWithSpouse', 'Yes')
+      .field('expectedDeliveryDate', '2026-12-10')
+      .field('deliveryType', 'Live Birth')
+      .field('previousDeliveriesCovered', '1')
+      .field('startDate', '2026-12-07')
+      .field('endDate', '2026-12-15')
+      .field('reason', 'Qualified statutory paternity leave for lawful spouse live birth.')
+      .attach('document', VALID_PDF_BUFFER, {
+        filename: 'marriage_cert.pdf',
+        contentType: 'application/pdf',
+      });
+    expect(qualifiedPatRes.status).toBe(201);
+    expect(qualifiedPatRes.body.data.status).toBe('Pending');
+    expect(qualifiedPatRes.body.data.statutoryEligible).toBe(true);
+    expect(qualifiedPatRes.body.data.compensationType).toBe('Full Pay');
+
+    // 6. Ineligible Male Paternity Leave (not legally married, 4th+ delivery) -> NOT auto-approved, flagged for admin review
+    const ineligiblePatRes = await maleAgent
+      .post('/api/applications')
+      .set(CSRF_HEADER)
+      .field('leaveType', String(paternityType._id))
+      .field('civilStatus', 'Single')
+      .field('isLegallyMarried', 'No')
+      .field('isCohabitingWithSpouse', 'No')
+      .field('expectedDeliveryDate', '2027-01-12')
+      .field('deliveryType', 'Live Birth')
+      .field('previousDeliveriesCovered', '4')
+      .field('startDate', '2027-01-11')
+      .field('endDate', '2027-01-15')
+      .field('reason', 'Ineligible male paternity leave test — must not be auto-approved.');
+    expect(ineligiblePatRes.status).toBe(201);
+    expect(ineligiblePatRes.body.data.status).toBe('Pending');
+    expect(ineligiblePatRes.body.data.statutoryEligible).toBe(false);
+    expect(ineligiblePatRes.body.data.eligibilityIssues.length).toBeGreaterThanOrEqual(3);
+
+    // 7. Admin views both applications with sex and approves/rejects
+    const adminViewMat = await adminAgent.get(
+      `/api/applications/${soloMatRes.body.data._id}`
+    );
+    expect(adminViewMat.status).toBe(200);
+    expect(adminViewMat.body.data.applicant.sex).toBe('Female');
+
+    const adminRejectIneligible = await adminAgent
+      .patch(`/api/applications/${ineligiblePatRes.body.data._id}/review`)
+      .set(CSRF_HEADER)
+      .send({
+        status: 'Rejected',
+        adminRemarks: 'Does not meet RA 8187 statutory paternity eligibility requirements.',
+      });
+    expect(adminRejectIneligible.status).toBe(200);
+    expect(adminRejectIneligible.body.data.status).toBe('Rejected');
   });
 });

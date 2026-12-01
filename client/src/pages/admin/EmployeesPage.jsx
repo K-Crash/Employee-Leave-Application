@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   listUsersApi,
   updateUserApi,
+  verifyUserAccountApi,
   deleteUserApi,
 } from '../../api/users';
 import { useAuth } from '../../context/AuthContext';
@@ -14,6 +15,7 @@ import PageTitle from '../../components/layout/PageTitle';
 import FormField from '../../components/ui/FormField';
 import Input from '../../components/ui/Input';
 import Select from '../../components/ui/Select';
+import Textarea from '../../components/ui/Textarea';
 import Button from '../../components/ui/Button';
 import LoadingState from '../../components/ui/LoadingState';
 import ErrorState from '../../components/ui/ErrorState';
@@ -30,10 +32,13 @@ export default function EmployeesPage() {
   const [search, setSearch] = useState('');
   const [department, setDepartment] = useState('');
   const [role, setRole] = useState('');
-  const [isActive, setIsActive] = useState('');
+  const [accountStatus, setAccountStatus] = useState('');
   const [page, setPage] = useState(1);
 
   const [toggleTarget, setToggleTarget] = useState(null);
+  const [approveTarget, setApproveTarget] = useState(null);
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectionReason, setRejectionReason] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -46,13 +51,13 @@ export default function EmployeesPage() {
           q: debouncedSearch,
           department,
           role,
-          isActive,
+          accountStatus,
           page,
           limit: 10,
         },
         signal
       ),
-    [debouncedSearch, department, role, isActive, page]
+    [debouncedSearch, department, role, accountStatus, page]
   );
 
   const handleConfirmToggle = async () => {
@@ -78,6 +83,47 @@ export default function EmployeesPage() {
     }
   };
 
+  const handleConfirmApprove = async () => {
+    if (!approveTarget) return;
+    setActionLoading(true);
+    try {
+      await verifyUserAccountApi(approveTarget._id, {
+        accountStatus: 'Approved',
+      });
+      showToast(
+        `Verified and approved account for ${approveTarget.name}.`,
+        'success'
+      );
+      setApproveTarget(null);
+      refetch();
+    } catch (err) {
+      showToast(err.message || 'Failed to approve account.', 'error');
+      setApproveTarget(null);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleConfirmReject = async () => {
+    if (!rejectTarget) return;
+    setActionLoading(true);
+    try {
+      await verifyUserAccountApi(rejectTarget._id, {
+        accountStatus: 'Rejected',
+        rejectionReason: rejectionReason.trim(),
+      });
+      showToast(`Rejected account registration for ${rejectTarget.name}.`, 'success');
+      setRejectTarget(null);
+      setRejectionReason('');
+      refetch();
+    } catch (err) {
+      showToast(err.message || 'Failed to reject account.', 'error');
+      setRejectTarget(null);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setActionLoading(true);
@@ -98,7 +144,7 @@ export default function EmployeesPage() {
     <PageContainer>
       <PageTitle
         title="CEIT Employees & Accounts"
-        subtitle="Manage professors, instructors, university staff, and administrator accounts."
+        subtitle="Manage employee profiles, verify newly registered accounts, and assign CEIT departments and positions."
         actions={
           <Link to="/admin/employees/new" className="btn btn--primary">
             + Add New Employee
@@ -152,18 +198,19 @@ export default function EmployeesPage() {
           </Select>
         </FormField>
 
-        <FormField id="emp-active-filter" label="Account Status">
+        <FormField id="emp-status-filter" label="Account Status">
           <Select
-            id="emp-active-filter"
-            value={isActive}
+            id="emp-status-filter"
+            value={accountStatus}
             onChange={(e) => {
-              setIsActive(e.target.value);
+              setAccountStatus(e.target.value);
               setPage(1);
             }}
           >
-            <option value="">All Accounts</option>
-            <option value="true">Active Only</option>
-            <option value="false">Inactive Only</option>
+            <option value="">All Account Statuses</option>
+            <option value="Pending Verification">Pending Verification</option>
+            <option value="Approved">Approved</option>
+            <option value="Rejected">Rejected</option>
           </Select>
         </FormField>
 
@@ -175,7 +222,7 @@ export default function EmployeesPage() {
               setSearch('');
               setDepartment('');
               setRole('');
-              setIsActive('');
+              setAccountStatus('');
               setPage(1);
             }}
           >
@@ -195,6 +242,11 @@ export default function EmployeesPage() {
                 users={data.data}
                 currentUserId={currentUser?._id}
                 onToggleActive={setToggleTarget}
+                onApproveAccount={setApproveTarget}
+                onRejectAccount={(u) => {
+                  setRejectionReason('');
+                  setRejectTarget(u);
+                }}
                 onDelete={setDeleteTarget}
               />
               <Pagination
@@ -212,6 +264,44 @@ export default function EmployeesPage() {
           )}
         </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(approveTarget)}
+        title="Approve Employee Account Registration"
+        message={`Are you sure you want to verify and APPROVE the account for ${approveTarget?.name} (${approveTarget?.email})?`}
+        confirmLabel="Yes, Approve Account"
+        variant="primary"
+        loading={actionLoading}
+        onConfirm={handleConfirmApprove}
+        onCancel={() => setApproveTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(rejectTarget)}
+        title="Reject Employee Account Registration"
+        message={`Are you sure you want to REJECT the account registration for ${rejectTarget?.name} (${rejectTarget?.email})?`}
+        confirmLabel="Yes, Reject Account"
+        variant="danger"
+        loading={actionLoading}
+        onConfirm={handleConfirmReject}
+        onCancel={() => {
+          setRejectTarget(null);
+          setRejectionReason('');
+        }}
+      >
+        <FormField
+          id="emp-reject-reason"
+          label="Rejection Reason (Optional)"
+        >
+          <Textarea
+            id="emp-reject-reason"
+            maxLength={500}
+            placeholder="Optional reason for rejecting this account registration…"
+            value={rejectionReason}
+            onChange={(e) => setRejectionReason(e.target.value)}
+          />
+        </FormField>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={Boolean(toggleTarget)}

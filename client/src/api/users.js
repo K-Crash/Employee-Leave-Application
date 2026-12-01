@@ -29,6 +29,13 @@ export function updateUserApi(id, payload) {
   });
 }
 
+export function verifyUserAccountApi(id, payload) {
+  return apiRequest(`/users/${id}/verify`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
 export function deleteUserApi(id) {
   return apiRequest(`/users/${id}`, {
     method: 'DELETE',

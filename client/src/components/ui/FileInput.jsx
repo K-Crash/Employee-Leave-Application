@@ -80,8 +80,10 @@ export default function FileInput({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: '0.5rem',
             fontSize: '0.86rem',
+            overflowWrap: 'anywhere',
           }}
         >
           <span>
@@ -109,8 +111,10 @@ export default function FileInput({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: '0.5rem',
             fontSize: '0.86rem',
+            overflowWrap: 'anywhere',
           }}
         >
           <span>

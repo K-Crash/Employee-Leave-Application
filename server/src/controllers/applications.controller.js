@@ -21,6 +21,13 @@ const {
   removeUploadedFileIfExists,
 } = require('../middleware/upload');
 const { logActivity } = require('../utils/logActivity');
+const {
+  isMaternityLeaveType,
+  isPaternityLeaveType,
+  isLeaveTypeAllowedForSex,
+  evaluateMaternityApplication,
+  evaluatePaternityApplication,
+} = require('../utils/parentalLeave');
 
 const ALLOWED_SORTS = {
   createdAt: { createdAt: 1 },
@@ -116,7 +123,7 @@ const listApplications = asyncHandler(async (req, res) => {
   const [total, items] = await Promise.all([
     LeaveApplication.countDocuments(filter),
     LeaveApplication.find(filter)
-      .populate('applicant', 'name email department position role')
+      .populate('applicant', 'name email department position role sex')
       .populate('leaveType', 'typeName maxDaysPerYear requiresDocument isActive')
       .populate('reviewedBy', 'name email role')
       .sort(sortSpec)
@@ -139,7 +146,7 @@ const listApplications = asyncHandler(async (req, res) => {
 
 const getApplicationById = asyncHandler(async (req, res) => {
   const application = await LeaveApplication.findById(req.params.id)
-    .populate('applicant', 'name email department position role')
+    .populate('applicant', 'name email department position role sex')
     .populate('leaveType', 'typeName maxDaysPerYear requiresDocument description')
     .populate('reviewedBy', 'name email role');
 
@@ -213,7 +220,97 @@ const createApplication = asyncHandler(async (req, res) => {
       ]);
     }
 
-    if (leaveTypeDoc.requiresDocument && !req.uploadedDocument) {
+    // Backend gender-based eligibility enforcement (RA 11210 / RA 8187)
+    const isMaternity = isMaternityLeaveType(leaveTypeDoc);
+    const isPaternity = isPaternityLeaveType(leaveTypeDoc);
+    if (!isLeaveTypeAllowedForSex(leaveTypeDoc, req.user.sex)) {
+      await logActivity({
+        req,
+        user: req.user,
+        action: 'ACCESS_DENIED',
+        entity: 'LeaveApplication',
+        details: `Blocked unauthorized ${leaveTypeDoc.typeName} submission for employee with sex=${req.user.sex || 'unset'}.`,
+      });
+      if (!req.user.sex) {
+        throw new ApiError(
+          403,
+          'Your registered sex is not yet set on your profile. Please contact the administrator to update your profile before applying for parental leave.',
+          [
+            {
+              field: 'leaveType',
+              message:
+                'Missing sex on profile. Contact the administrator to update your profile.',
+            },
+          ]
+        );
+      }
+      throw new ApiError(
+        403,
+        isMaternity
+          ? 'Forbidden: Maternity Leave is only available to Female employees under RA 11210.'
+          : 'Forbidden: Paternity Leave is only available to Male employees under RA 8187.',
+        [
+          {
+            field: 'leaveType',
+            message: isMaternity
+              ? 'Maternity Leave is restricted to Female employees.'
+              : 'Paternity Leave is restricted to Male employees.',
+          },
+        ]
+      );
+    }
+
+    // Evaluate parental leave statutory rules when Maternity or Paternity Leave is selected
+    let parentalPayload = {
+      numberOfDays: dateCheck.workingDays,
+      durationUnit: 'working',
+      compensationType: 'Full Pay',
+      parentalCategory: '',
+      expectedDeliveryDate: null,
+      actualDeliveryDate: null,
+      statutoryEligible: true,
+      eligibilityClassification: '',
+      eligibilityIssues: [],
+      maternityDetails: undefined,
+      paternityDetails: undefined,
+    };
+
+    if (isMaternity) {
+      const matEval = evaluateMaternityApplication({
+        body: req.body,
+        startDate: dateCheck.startDate,
+        endDate: dateCheck.endDate,
+        hasDocument: Boolean(req.uploadedDocument),
+      });
+      if (!matEval.valid) {
+        throw new ApiError(400, matEval.errors[0].message, matEval.errors);
+      }
+      parentalPayload = {
+        ...parentalPayload,
+        ...matEval,
+      };
+    } else if (isPaternity) {
+      const approvedDeliveriesInDb = await LeaveApplication.countDocuments({
+        applicant: req.user._id,
+        leaveType: leaveTypeDoc._id,
+        status: 'Approved',
+        statutoryEligible: { $ne: false },
+      });
+      const patEval = evaluatePaternityApplication({
+        body: req.body,
+        workingDays: dateCheck.workingDays,
+        hasDocument: Boolean(req.uploadedDocument),
+        employeeSex: req.user.sex,
+        approvedDeliveriesInDb,
+      });
+      if (!patEval.valid) {
+        throw new ApiError(400, patEval.errors[0].message, patEval.errors);
+      }
+      parentalPayload = {
+        ...parentalPayload,
+        ...patEval,
+      };
+    } else if (leaveTypeDoc.requiresDocument && !req.uploadedDocument) {
       throw new ApiError(
         400,
         `A supporting document is required when applying for ${leaveTypeDoc.typeName}.`,
@@ -246,19 +343,25 @@ const createApplication = asyncHandler(async (req, res) => {
       );
     }
 
-    // Annual balance check
-    const balanceCheck = await checkLeaveBalanceForRequest({
-      userId: req.user._id,
-      leaveTypeId: leaveTypeDoc._id,
-      startDate: dateCheck.startDate,
-      requestedDays: dateCheck.workingDays,
-      mode: 'submit',
-    });
+    // Annual balance check (for standard leave types and statutory-eligible paternity leave;
+    // maternity leave statutory category limits 105/120/60/30 are enforced by evaluateMaternityApplication)
+    const skipGenericBalance =
+      isMaternity || (isPaternity && !parentalPayload.statutoryEligible);
 
-    if (!balanceCheck.allowed) {
-      throw new ApiError(400, balanceCheck.reason, [
-        { field: 'endDate', message: balanceCheck.reason },
-      ]);
+    if (!skipGenericBalance) {
+      const balanceCheck = await checkLeaveBalanceForRequest({
+        userId: req.user._id,
+        leaveTypeId: leaveTypeDoc._id,
+        startDate: dateCheck.startDate,
+        requestedDays: parentalPayload.numberOfDays,
+        mode: 'submit',
+      });
+
+      if (!balanceCheck.allowed) {
+        throw new ApiError(400, balanceCheck.reason, [
+          { field: 'endDate', message: balanceCheck.reason },
+        ]);
+      }
     }
 
     const created = await LeaveApplication.create({
@@ -268,7 +371,21 @@ const createApplication = asyncHandler(async (req, res) => {
       endDate: dateCheck.endDate,
       reason: trimmedReason,
       status: 'Pending',
-      numberOfDays: dateCheck.workingDays,
+      numberOfDays: parentalPayload.numberOfDays,
+      durationUnit: parentalPayload.durationUnit,
+      compensationType: parentalPayload.compensationType,
+      parentalCategory: parentalPayload.parentalCategory,
+      expectedDeliveryDate: parentalPayload.expectedDeliveryDate,
+      actualDeliveryDate: parentalPayload.actualDeliveryDate,
+      statutoryEligible: parentalPayload.statutoryEligible,
+      eligibilityClassification: parentalPayload.eligibilityClassification,
+      eligibilityIssues: parentalPayload.eligibilityIssues,
+      ...(parentalPayload.maternityDetails
+        ? { maternityDetails: parentalPayload.maternityDetails }
+        : {}),
+      ...(parentalPayload.paternityDetails
+        ? { paternityDetails: parentalPayload.paternityDetails }
+        : {}),
       documentURL: req.uploadedDocument ? req.uploadedDocument.filename : '',
       originalDocumentName: req.uploadedDocument
         ? req.uploadedDocument.originalName
@@ -276,7 +393,7 @@ const createApplication = asyncHandler(async (req, res) => {
     });
 
     const populated = await LeaveApplication.findById(created._id)
-      .populate('applicant', 'name email department position role')
+      .populate('applicant', 'name email department position role sex')
       .populate('leaveType', 'typeName maxDaysPerYear requiresDocument description');
 
     await logActivity({
@@ -285,7 +402,11 @@ const createApplication = asyncHandler(async (req, res) => {
       action: 'LEAVE_SUBMITTED',
       entity: 'LeaveApplication',
       entityId: created._id,
-      details: `Submitted ${leaveTypeDoc.typeName} (${dateCheck.workingDays} working day(s)).`,
+      details: `Submitted ${leaveTypeDoc.typeName}${
+        parentalPayload.parentalCategory
+          ? ` (${parentalPayload.parentalCategory})`
+          : ''
+      } — ${parentalPayload.numberOfDays} ${parentalPayload.durationUnit} day(s).`,
     });
 
     return res.status(201).json({
@@ -372,6 +493,13 @@ const updateApplication = asyncHandler(async (req, res) => {
       ]);
     }
 
+    if (!isLeaveTypeAllowedForSex(leaveTypeDoc, req.user.sex)) {
+      throw new ApiError(
+        403,
+        'Forbidden: you are not eligible for this parental leave category based on your registered sex.'
+      );
+    }
+
     let nextDocUrl = application.documentURL;
     let nextOriginalName = application.originalDocumentName;
 
@@ -451,7 +579,7 @@ const updateApplication = asyncHandler(async (req, res) => {
     }
 
     const populated = await LeaveApplication.findById(application._id)
-      .populate('applicant', 'name email department position role')
+      .populate('applicant', 'name email department position role sex')
       .populate('leaveType', 'typeName maxDaysPerYear requiresDocument description');
 
     await logActivity({
@@ -521,19 +649,25 @@ const reviewApplication = asyncHandler(async (req, res) => {
   }
 
   if (status === 'Approved') {
-    const balanceCheck = await checkLeaveBalanceForRequest({
-      userId: application.applicant._id || application.applicant,
-      leaveTypeId: application.leaveType._id || application.leaveType,
-      startDate: application.startDate,
-      requestedDays: application.numberOfDays,
-      excludeApplicationId: application._id,
-      mode: 'approve',
-    });
+    const isMat = isMaternityLeaveType(application.leaveType);
+    const isPatIneligible =
+      isPaternityLeaveType(application.leaveType) &&
+      application.statutoryEligible === false;
+    if (!isMat && !isPatIneligible) {
+      const balanceCheck = await checkLeaveBalanceForRequest({
+        userId: application.applicant._id || application.applicant,
+        leaveTypeId: application.leaveType._id || application.leaveType,
+        startDate: application.startDate,
+        requestedDays: application.numberOfDays,
+        excludeApplicationId: application._id,
+        mode: 'approve',
+      });
 
-    if (!balanceCheck.allowed) {
-      throw new ApiError(400, balanceCheck.reason, [
-        { field: 'status', message: balanceCheck.reason },
-      ]);
+      if (!balanceCheck.allowed) {
+        throw new ApiError(400, balanceCheck.reason, [
+          { field: 'status', message: balanceCheck.reason },
+        ]);
+      }
     }
   }
 
@@ -544,7 +678,7 @@ const reviewApplication = asyncHandler(async (req, res) => {
   await application.save();
 
   const updated = await LeaveApplication.findById(application._id)
-    .populate('applicant', 'name email department position role')
+    .populate('applicant', 'name email department position role sex')
     .populate('leaveType', 'typeName maxDaysPerYear requiresDocument description')
     .populate('reviewedBy', 'name email role');
 
@@ -709,7 +843,11 @@ const streamApplicationDocument = asyncHandler(async (req, res) => {
 
 const getMyBalances = asyncHandler(async (req, res) => {
   const year = req.query.year ? parseInt(String(req.query.year), 10) : undefined;
-  const balances = await getLeaveBalancesForUser(req.user._id, { year });
+  const balances = await getLeaveBalancesForUser(req.user._id, {
+    year,
+    userSex: req.user.sex,
+    filterBySex: true,
+  });
   return res.status(200).json({
     success: true,
     message: 'Leave balances retrieved successfully.',

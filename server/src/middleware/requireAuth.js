@@ -8,14 +8,18 @@ const requireAuth = asyncHandler(async (req, res, next) => {
   }
 
   const user = await User.findById(req.session.userId);
-  if (!user || !user.isActive) {
+  if (
+    !user ||
+    !user.isActive ||
+    (user.accountStatus && user.accountStatus !== 'Approved')
+  ) {
     await new Promise((resolve) => {
       req.session.destroy(() => resolve());
     });
     res.clearCookie('cvsu.leave.sid');
     throw new ApiError(
       401,
-      'Your session is no longer valid or your account has been deactivated.'
+      'Your session is no longer valid or your account is not approved/active.'
     );
   }
 

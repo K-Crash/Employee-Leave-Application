@@ -112,12 +112,51 @@ export default function ApplicationDetailPage() {
                 </div>
               </div>
               <div>
-                <div className="detail-item__label">Working Days (Mon–Fri)</div>
+                <div className="detail-item__label">
+                  Duration ({app.durationUnit === 'calendar' ? 'Calendar Days' : 'Working Days'})
+                </div>
                 <div className="detail-item__value">
-                  {app.numberOfDays} working day
+                  {app.numberOfDays}{' '}
+                  {app.durationUnit === 'calendar' ? 'calendar' : 'working'} day
                   {app.numberOfDays === 1 ? '' : 's'}
                 </div>
               </div>
+              <div>
+                <div className="detail-item__label">Compensation Type</div>
+                <div className="detail-item__value">
+                  {app.compensationType === 'Without Pay' ? (
+                    <span className="status-badge status-badge--pending">
+                      Without Pay
+                    </span>
+                  ) : (
+                    <span className="status-badge status-badge--approved">
+                      ✔ Full Pay
+                    </span>
+                  )}
+                </div>
+              </div>
+              {app.parentalCategory && (
+                <div>
+                  <div className="detail-item__label">Parental Leave Category</div>
+                  <div className="detail-item__value">{app.parentalCategory}</div>
+                </div>
+              )}
+              {app.expectedDeliveryDate && (
+                <div>
+                  <div className="detail-item__label">Expected Delivery Date</div>
+                  <div className="detail-item__value">
+                    {formatDate(app.expectedDeliveryDate)}
+                  </div>
+                </div>
+              )}
+              {app.actualDeliveryDate && (
+                <div>
+                  <div className="detail-item__label">Actual Delivery Date</div>
+                  <div className="detail-item__value">
+                    {formatDate(app.actualDeliveryDate)}
+                  </div>
+                </div>
+              )}
               <div>
                 <div className="detail-item__label">Date Filed</div>
                 <div className="detail-item__value">
@@ -131,6 +170,120 @@ export default function ApplicationDetailPage() {
                 </div>
               </div>
             </div>
+
+            {app.eligibilityClassification && (
+              <div
+                className={`state-box ${
+                  app.statutoryEligible === false ? 'state-box--error' : ''
+                }`}
+                style={{
+                  padding: '0.85rem 1rem',
+                  marginTop: '1rem',
+                  marginBottom: '0.5rem',
+                  textAlign: 'left',
+                  fontSize: '0.88rem',
+                }}
+              >
+                <div>
+                  <strong>Statutory Classification: </strong>
+                  {app.eligibilityClassification}
+                </div>
+                {Array.isArray(app.eligibilityIssues) &&
+                  app.eligibilityIssues.length > 0 && (
+                    <ul style={{ margin: '0.4rem 0 0 0', paddingLeft: '1.2rem' }}>
+                      {app.eligibilityIssues.map((issue) => (
+                        <li key={issue}>{issue}</li>
+                      ))}
+                    </ul>
+                  )}
+              </div>
+            )}
+
+            {app.maternityDetails &&
+              (app.maternityDetails.isSoloParent ||
+                app.maternityDetails.allocationEnabled ||
+                app.maternityDetails.extensionNoticeProvided) && (
+                <div className="detail-grid" style={{ marginTop: '1rem' }}>
+                  {app.parentalCategory === 'Solo Parent Additional Leave' && (
+                    <>
+                      <div>
+                        <div className="detail-item__label">Solo Parent Status</div>
+                        <div className="detail-item__value">
+                          {app.maternityDetails.isSoloParent ? 'Yes' : 'No'}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="detail-item__label">Solo Parent ID</div>
+                        <div className="detail-item__value">
+                          {app.maternityDetails.hasSoloParentId
+                            ? `Available (${app.maternityDetails.soloParentIdNumber || 'N/A'})`
+                            : 'Not Available'}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  {app.maternityDetails.allocationEnabled && (
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <div className="detail-item__label">
+                        Maternity Leave Allocation (Deducted from Entitlement)
+                      </div>
+                      <div className="detail-item__value">
+                        {app.maternityDetails.allocationDays} day(s) allocated to{' '}
+                        {app.maternityDetails.allocationRecipientType}:{' '}
+                        {app.maternityDetails.allocationRecipientName}
+                        {app.maternityDetails.allocationRecipientRelationship
+                          ? ` (${app.maternityDetails.allocationRecipientRelationship})`
+                          : ''}{' '}
+                        · Written Consent:{' '}
+                        {app.maternityDetails.allocationMotherConsent ? 'Yes' : 'No'}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+            {app.paternityDetails && app.paternityDetails.civilStatus && (
+              <div className="detail-grid" style={{ marginTop: '1rem' }}>
+                <div>
+                  <div className="detail-item__label">Civil Status</div>
+                  <div className="detail-item__value">
+                    {app.paternityDetails.civilStatus}
+                  </div>
+                </div>
+                <div>
+                  <div className="detail-item__label">Legally Married</div>
+                  <div className="detail-item__value">
+                    {app.paternityDetails.isLegallyMarried ? 'Yes' : 'No'}
+                  </div>
+                </div>
+                <div>
+                  <div className="detail-item__label">Spouse&apos;s Full Name</div>
+                  <div className="detail-item__value">
+                    {app.paternityDetails.spouseName || '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="detail-item__label">Cohabiting with Spouse</div>
+                  <div className="detail-item__value">
+                    {app.paternityDetails.isCohabitingWithSpouse ? 'Yes' : 'No'}
+                  </div>
+                </div>
+                <div>
+                  <div className="detail-item__label">Type of Delivery</div>
+                  <div className="detail-item__value">
+                    {app.paternityDetails.deliveryType || '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="detail-item__label">
+                    Previous Deliveries Covered
+                  </div>
+                  <div className="detail-item__value">
+                    {app.paternityDetails.previousDeliveriesCovered}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <hr
               style={{

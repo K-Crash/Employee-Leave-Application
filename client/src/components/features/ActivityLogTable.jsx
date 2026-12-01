@@ -17,7 +17,7 @@ export default function ActivityLogTable({ items = [] }) {
     <ResponsiveTable headers={headers}>
       {items.map((log) => (
         <tr key={log._id}>
-          <td data-label="Timestamp" style={{ whiteSpace: 'nowrap' }}>
+          <td data-label="Timestamp">
             {formatDateTime(log.createdAt)}
           </td>
           <td data-label="Action">

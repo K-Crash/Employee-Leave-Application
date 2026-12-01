@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { calculateWorkingDays } = require('../utils/dateUtils');
+const { calculateCalendarDays } = require('../utils/parentalLeave');
 
 const APPLICATION_STATUSES = ['Pending', 'Approved', 'Rejected'];
 
@@ -82,8 +83,67 @@ const leaveApplicationSchema = new mongoose.Schema(
     },
     numberOfDays: {
       type: Number,
-      min: [1, 'Leave application must cover at least 1 working day.'],
+      min: [1, 'Leave application must cover at least 1 day.'],
       required: true,
+    },
+    durationUnit: {
+      type: String,
+      enum: ['working', 'calendar'],
+      default: 'working',
+    },
+    compensationType: {
+      type: String,
+      enum: ['Full Pay', 'Without Pay'],
+      default: 'Full Pay',
+    },
+    parentalCategory: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+      default: '',
+    },
+    expectedDeliveryDate: {
+      type: Date,
+      default: null,
+    },
+    actualDeliveryDate: {
+      type: Date,
+      default: null,
+    },
+    statutoryEligible: {
+      type: Boolean,
+      default: true,
+    },
+    eligibilityClassification: {
+      type: String,
+      trim: true,
+      maxlength: 200,
+      default: '',
+    },
+    eligibilityIssues: {
+      type: [String],
+      default: [],
+    },
+    maternityDetails: {
+      isSoloParent: { type: Boolean, default: false },
+      hasSoloParentId: { type: Boolean, default: false },
+      soloParentIdNumber: { type: String, trim: true, default: '' },
+      extensionNoticeProvided: { type: Boolean, default: false },
+      allocationEnabled: { type: Boolean, default: false },
+      allocationDays: { type: Number, default: 0 },
+      allocationRecipientType: { type: String, trim: true, default: '' },
+      allocationRecipientName: { type: String, trim: true, default: '' },
+      allocationRecipientRelationship: { type: String, trim: true, default: '' },
+      allocationMotherConsent: { type: Boolean, default: false },
+      allocationFatherEmployedAndCohabiting: { type: Boolean, default: false },
+    },
+    paternityDetails: {
+      civilStatus: { type: String, trim: true, default: '' },
+      isLegallyMarried: { type: Boolean, default: false },
+      spouseName: { type: String, trim: true, default: '' },
+      isCohabitingWithSpouse: { type: Boolean, default: false },
+      deliveryType: { type: String, trim: true, default: '' },
+      previousDeliveriesCovered: { type: Number, default: 0 },
     },
   },
   {
@@ -98,9 +158,12 @@ const leaveApplicationSchema = new mongoose.Schema(
   }
 );
 
-leaveApplicationSchema.pre('validate', function computeWorkingDays(next) {
+leaveApplicationSchema.pre('validate', function computeLeaveDuration(next) {
   if (this.startDate && this.endDate) {
-    const days = calculateWorkingDays(this.startDate, this.endDate);
+    const days =
+      this.durationUnit === 'calendar'
+        ? calculateCalendarDays(this.startDate, this.endDate)
+        : calculateWorkingDays(this.startDate, this.endDate);
     if (days > 0) {
       this.numberOfDays = days;
     }

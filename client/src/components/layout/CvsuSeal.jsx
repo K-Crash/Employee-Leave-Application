@@ -11,6 +11,7 @@ export default function CvsuSeal({ size = 44, className = '' }) {
         width={size}
         height={size}
         className={className}
+        style={{ objectFit: 'contain' }}
         onError={() => setImgError(true)}
       />
     );

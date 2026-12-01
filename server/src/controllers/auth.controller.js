@@ -1,12 +1,24 @@
 const validator = require('validator');
 const env = require('../config/env');
 const User = require('../models/User');
+const { USER_SEXES } = require('../models/User');
 const ApiError = require('../utils/apiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { validatePasswordPolicy } = require('../utils/passwordPolicy');
 const { logActivity } = require('../utils/logActivity');
 
 const ALLOWED_EMPLOYEE_POSITIONS = ['Professor', 'Instructor', 'Staff'];
+const OFFICIAL_CVSU_EMAIL_DOMAIN = 'cvsu.edu.ph';
+const CVSU_EMAIL_ERROR_MESSAGE =
+  'Please use your official CvSU email address ending in @cvsu.edu.ph.';
+
+function isOfficialCvsuEmail(rawEmail) {
+  if (typeof rawEmail !== 'string') return false;
+  const normalized = rawEmail.trim().toLowerCase();
+  if (!validator.isEmail(normalized)) return false;
+  const parts = normalized.split('@');
+  return parts.length === 2 && parts[1] === OFFICIAL_CVSU_EMAIL_DOMAIN;
+}
 
 const register = asyncHandler(async (req, res) => {
   if (!env.allowSelfRegistration) {
@@ -16,7 +28,7 @@ const register = asyncHandler(async (req, res) => {
     );
   }
 
-  const { name, email, password, department, position } = req.body || {};
+  const { name, email, password, department, position, sex } = req.body || {};
   const errors = [];
 
   if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 100) {
@@ -26,10 +38,10 @@ const register = asyncHandler(async (req, res) => {
     });
   }
 
-  if (typeof email !== 'string' || !validator.isEmail(email.trim())) {
+  if (!isOfficialCvsuEmail(email)) {
     errors.push({
       field: 'email',
-      message: 'Please provide a valid email address.',
+      message: CVSU_EMAIL_ERROR_MESSAGE,
     });
   }
 
@@ -57,6 +69,14 @@ const register = asyncHandler(async (req, res) => {
     });
   }
 
+  const normalizedSex = typeof sex === 'string' ? sex.trim() : '';
+  if (!USER_SEXES.includes(normalizedSex)) {
+    errors.push({
+      field: 'sex',
+      message: 'Sex is required and must be either Male or Female.',
+    });
+  }
+
   if (errors.length > 0) {
     throw new ApiError(400, errors[0].message, errors);
   }
@@ -70,6 +90,7 @@ const register = asyncHandler(async (req, res) => {
   }
 
   // Explicitly force role = 'employee' (ignore any role passed in req.body)
+  // Newly registered accounts start in 'Pending Verification' and cannot log in until approved by an administrator
   const newUser = await User.create({
     name: name.trim(),
     email: normalizedEmail,
@@ -77,7 +98,9 @@ const register = asyncHandler(async (req, res) => {
     role: 'employee',
     department: department.trim(),
     position: normalizedPosition,
-    isActive: true,
+    sex: normalizedSex,
+    accountStatus: 'Pending Verification',
+    isActive: false,
   });
 
   await logActivity({
@@ -86,12 +109,13 @@ const register = asyncHandler(async (req, res) => {
     action: 'REGISTER',
     entity: 'User',
     entityId: newUser._id,
-    details: `Registered new employee account (${newUser.email}, ${newUser.department}).`,
+    details: `Registered new employee account (${newUser.email}, ${newUser.department}) — Pending Verification.`,
   });
 
   return res.status(201).json({
     success: true,
-    message: 'Account registered successfully. You may now log in.',
+    message:
+      'Your account registration has been submitted successfully. Please wait for an administrator to verify and approve your account before logging in.',
     data: newUser.toJSON(),
   });
 });
@@ -130,6 +154,38 @@ const login = asyncHandler(async (req, res) => {
       details: `Failed login attempt (invalid password) for ${user.email}.`,
     });
     throw new ApiError(401, 'Invalid email or password.');
+  }
+
+  if (user.accountStatus === 'Pending Verification') {
+    await logActivity({
+      req,
+      user,
+      action: 'LOGIN_FAILED',
+      entity: 'User',
+      entityId: user._id,
+      details: `Blocked login attempt for unverified account awaiting admin approval (${user.email}).`,
+    });
+    throw new ApiError(
+      403,
+      'Your account registration is pending verification. Please wait for an administrator to verify and approve your account before logging in.'
+    );
+  }
+
+  if (user.accountStatus === 'Rejected') {
+    await logActivity({
+      req,
+      user,
+      action: 'LOGIN_FAILED',
+      entity: 'User',
+      entityId: user._id,
+      details: `Blocked login attempt for rejected account (${user.email}).`,
+    });
+    throw new ApiError(
+      403,
+      user.rejectionReason
+        ? `Your account registration was rejected by the administrator. Reason: ${user.rejectionReason}`
+        : 'Your account registration has been rejected by the administrator and cannot access the system.'
+    );
   }
 
   if (!user.isActive) {

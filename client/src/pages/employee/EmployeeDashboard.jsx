@@ -93,7 +93,9 @@ export default function EmployeeDashboard() {
                   <li key={item._id} style={{ marginBottom: '0.4rem' }}>
                     <strong>{item.leaveType?.typeName}</strong>:{' '}
                     {formatDate(item.startDate)} – {formatDate(item.endDate)} (
-                    {item.numberOfDays} working day
+                    {item.numberOfDays}{' '}
+                    {item.durationUnit === 'calendar' ? 'calendar' : 'working'}{' '}
+                    day
                     {item.numberOfDays === 1 ? '' : 's'}){' '}
                     <Link to={`/applications/${item._id}`}>View Details</Link>
                   </li>

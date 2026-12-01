@@ -7,6 +7,7 @@ import {
 } from '../../api/applications';
 import { listLeaveTypesApi } from '../../api/leaveTypes';
 import { useFetch } from '../../hooks/useFetch';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import PageContainer from '../../components/layout/PageContainer';
 import PageTitle from '../../components/layout/PageTitle';
@@ -18,6 +19,7 @@ import LeaveApplicationForm from '../../components/features/LeaveApplicationForm
 export default function EditApplicationPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const { data, loading, error, refetch } = useFetch(async (signal) => {
@@ -64,6 +66,7 @@ export default function EditApplicationPage() {
           ) : (
             <Card title="Modify Leave Request">
               <LeaveApplicationForm
+                employee={user}
                 leaveTypes={data.leaveTypes}
                 balances={data.balances}
                 initialValues={data.application}

@@ -71,41 +71,23 @@ export default function AppHeader() {
           </div>
         </Link>
 
-        <div className="app-header__right">
-          {user ? (
-            <>
-              <div className="app-user-pill">
-                <span>{user.name}</span>
-                <span className="app-user-pill__role">
-                  {user.role === 'admin' ? 'Administrator' : 'Employee'}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn btn--header-logout"
-                onClick={handleLogout}
-              >
-                Logout
-              </button>
-            </>
-          ) : (
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <NavLink to="/login" className="btn btn--header-logout">
-                Sign In
-              </NavLink>
-              <NavLink
-                to="/register"
-                className="btn btn--sm"
-                style={{
-                  background: 'var(--cvsu-gold-500)',
-                  color: 'var(--cvsu-green-900)',
-                }}
-              >
-                Register
-              </NavLink>
+        {user && (
+          <div className="app-header__right">
+            <div className="app-user-pill">
+              <span>{user.name}</span>
+              <span className="app-user-pill__role">
+                {user.role === 'admin' ? 'Administrator' : 'Employee'}
+              </span>
             </div>
-          )}
-        </div>
+            <button
+              type="button"
+              className="btn btn--header-logout"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
+          </div>
+        )}
 
         <button
           type="button"

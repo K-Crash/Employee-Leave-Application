@@ -136,28 +136,100 @@ describe('Users API (/api/users) & Profile self-service', () => {
     expect(delClean.status).toBe(200);
   });
 
-  test('PATCH /api/users/me/profile updates permitted fields and ignores role/email escalation', async () => {
+  test('Employee profile details are read-only (403 on PATCH /api/users/me/profile); Admin can edit employee profile and verify/reject newly registered accounts', async () => {
     const { agent: empAgent } = await createLoggedInAgent({
       email: employeeUser.email,
       password: 'Employee@12345',
     });
+    const { agent: adminAgent } = await createLoggedInAgent({
+      email: adminUser.email,
+      password: 'Admin@12345',
+    });
 
-    const res = await empAgent
+    // 1. Employee attempting direct API update on /api/users/me/profile is blocked (403)
+    const empProfileAttempt = await empAgent
       .patch('/api/users/me/profile')
       .set(CSRF_HEADER)
       .send({
-        name: 'Updated Employee Name',
-        department: 'Department of Computer Science',
+        name: 'Unauthorized Self Edit',
+        department: 'Department of Civil Engineering (DCEA)',
         position: 'Professor',
-        role: 'admin',
-        email: 'changed@cvsu.edu.ph',
       });
+    expect(empProfileAttempt.status).toBe(403);
 
-    expect(res.status).toBe(200);
-    expect(res.body.data.name).toBe('Updated Employee Name');
-    expect(res.body.data.department).toBe('Department of Computer Science');
-    expect(res.body.data.position).toBe('Professor');
-    expect(res.body.data.role).toBe('employee');
-    expect(res.body.data.email).toBe(employeeUser.email);
+    // 2. Admin can edit employee's name, CEIT department, and position via PUT /api/users/:id (200)
+    const adminEditRes = await adminAgent
+      .put(`/api/users/${employeeUser._id}`)
+      .set(CSRF_HEADER)
+      .send({
+        name: 'Updated Employee Name',
+        department: 'Department of Agriculture and Food Engineering (DAFE)',
+        position: 'Professor',
+        role: 'employee',
+        isActive: true,
+        accountStatus: 'Approved',
+      });
+    expect(adminEditRes.status).toBe(200);
+    expect(adminEditRes.body.data.name).toBe('Updated Employee Name');
+    expect(adminEditRes.body.data.department).toBe(
+      'Department of Agriculture and Food Engineering (DAFE)'
+    );
+    expect(adminEditRes.body.data.position).toBe('Professor');
+
+    // 3. Newly registered account starts as Pending Verification; Employee cannot verify accounts (403)
+    const regRes = await request(app)
+      .post('/api/auth/register')
+      .set(CSRF_HEADER)
+      .send({
+        name: 'Engr. Newly Registered',
+        email: 'newreg@cvsu.edu.ph',
+        password: 'Employee@12345',
+        department:
+          'Department of Computer, Electronics, and Electrical Engineering (DCEEE)',
+        position: 'Instructor',
+        sex: 'Female',
+      });
+    expect(regRes.status).toBe(201);
+    const pendingUserId = regRes.body.data._id;
+
+    const empVerifyAttempt = await empAgent
+      .patch(`/api/users/${pendingUserId}/verify`)
+      .set(CSRF_HEADER)
+      .send({ accountStatus: 'Approved' });
+    expect(empVerifyAttempt.status).toBe(403);
+
+    // 4. Admin approves the pending account -> accountStatus = Approved, user can now log in
+    const approveRes = await adminAgent
+      .patch(`/api/users/${pendingUserId}/verify`)
+      .set(CSRF_HEADER)
+      .send({ accountStatus: 'Approved' });
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.data.accountStatus).toBe('Approved');
+    expect(approveRes.body.data.isActive).toBe(true);
+
+    const loginAfterApprove = await request(app)
+      .post('/api/auth/login')
+      .set(CSRF_HEADER)
+      .send({ email: 'newreg@cvsu.edu.ph', password: 'Employee@12345' });
+    expect(loginAfterApprove.status).toBe(200);
+
+    // 5. Admin rejects an account -> accountStatus = Rejected, user cannot log in (403)
+    const rejectRes = await adminAgent
+      .patch(`/api/users/${pendingUserId}/verify`)
+      .set(CSRF_HEADER)
+      .send({
+        accountStatus: 'Rejected',
+        rejectionReason: 'Unverified department credentials.',
+      });
+    expect(rejectRes.status).toBe(200);
+    expect(rejectRes.body.data.accountStatus).toBe('Rejected');
+    expect(rejectRes.body.data.isActive).toBe(false);
+
+    const loginAfterReject = await request(app)
+      .post('/api/auth/login')
+      .set(CSRF_HEADER)
+      .send({ email: 'newreg@cvsu.edu.ph', password: 'Employee@12345' });
+    expect(loginAfterReject.status).toBe(403);
+    expect(loginAfterReject.body.message).toMatch(/rejected/i);
   });
 });

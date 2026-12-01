@@ -1,6 +1,11 @@
 const validator = require('validator');
 const User = require('../models/User');
-const { USER_ROLES, USER_POSITIONS } = require('../models/User');
+const {
+  USER_ROLES,
+  USER_POSITIONS,
+  USER_SEXES,
+  ACCOUNT_STATUSES,
+} = require('../models/User');
 const LeaveApplication = require('../models/LeaveApplication');
 const ApiError = require('../utils/apiError');
 const asyncHandler = require('../utils/asyncHandler');
@@ -14,6 +19,7 @@ const listUsers = asyncHandler(async (req, res) => {
     role,
     department,
     isActive,
+    accountStatus,
     q,
     page = '1',
     limit = '10',
@@ -28,6 +34,9 @@ const listUsers = asyncHandler(async (req, res) => {
   }
   if (isActive === 'true' || isActive === 'false') {
     filter.isActive = isActive === 'true';
+  }
+  if (accountStatus && ACCOUNT_STATUSES.includes(String(accountStatus))) {
+    filter.accountStatus = String(accountStatus);
   }
   if (q && String(q).trim()) {
     const safeRegex = new RegExp(escapeRegex(String(q).trim()), 'i');
@@ -104,6 +113,7 @@ const createUser = asyncHandler(async (req, res) => {
     role = 'employee',
     department,
     position = 'Instructor',
+    sex,
     isActive = true,
   } = req.body || {};
 
@@ -149,6 +159,19 @@ const createUser = asyncHandler(async (req, res) => {
     });
   }
 
+  let normalizedSex = null;
+  if (sex !== undefined && sex !== null && String(sex).trim() !== '') {
+    const trimmedSex = String(sex).trim();
+    if (!USER_SEXES.includes(trimmedSex)) {
+      errors.push({
+        field: 'sex',
+        message: 'Sex must be either Male or Female.',
+      });
+    } else {
+      normalizedSex = trimmedSex;
+    }
+  }
+
   if (errors.length > 0) {
     throw new ApiError(400, errors[0].message, errors);
   }
@@ -168,7 +191,11 @@ const createUser = asyncHandler(async (req, res) => {
     role: String(role),
     department: trimmedDept || "CEIT Dean's Office",
     position: String(position),
+    sex: normalizedSex,
+    accountStatus: 'Approved',
     isActive: Boolean(isActive),
+    verifiedBy: req.user._id,
+    verifiedAt: new Date(),
   });
 
   await logActivity({
@@ -197,16 +224,23 @@ const updateUser = asyncHandler(async (req, res) => {
     name = user.name,
     department = user.department,
     position = user.position,
+    sex = user.sex,
     role = user.role,
     isActive = user.isActive,
+    accountStatus = user.accountStatus || 'Approved',
+    rejectionReason = user.rejectionReason || '',
     password,
   } = req.body || {};
 
   const isSelf = String(user._id) === String(req.user._id);
   const nextRole = String(role);
-  const nextActive = Boolean(isActive);
+  const nextStatus = ACCOUNT_STATUSES.includes(String(accountStatus))
+    ? String(accountStatus)
+    : user.accountStatus || 'Approved';
+  const nextActive =
+    nextStatus === 'Approved' ? Boolean(isActive) : false;
 
-  if (isSelf && (!nextActive || nextRole !== 'admin')) {
+  if (isSelf && (!nextActive || nextRole !== 'admin' || nextStatus !== 'Approved')) {
     throw new ApiError(
       400,
       'You cannot deactivate or demote your own administrator account.'
@@ -256,6 +290,21 @@ const updateUser = asyncHandler(async (req, res) => {
     }
   }
 
+  let nextSex = user.sex || null;
+  if (sex === null || sex === '') {
+    nextSex = null;
+  } else if (sex !== undefined) {
+    const trimmedSex = String(sex).trim();
+    if (!USER_SEXES.includes(trimmedSex)) {
+      errors.push({
+        field: 'sex',
+        message: 'Sex must be either Male or Female.',
+      });
+    } else {
+      nextSex = trimmedSex;
+    }
+  }
+
   if (errors.length > 0) {
     throw new ApiError(400, errors[0].message, errors);
   }
@@ -263,8 +312,14 @@ const updateUser = asyncHandler(async (req, res) => {
   user.name = name.trim();
   user.department = trimmedDept || "CEIT Dean's Office";
   user.position = String(position);
+  user.sex = nextSex;
   user.role = nextRole;
+  user.accountStatus = nextStatus;
   user.isActive = nextActive;
+  if (typeof rejectionReason === 'string') {
+    user.rejectionReason =
+      nextStatus === 'Rejected' ? rejectionReason.trim().slice(0, 500) : '';
+  }
   if (password !== undefined && String(password).length > 0) {
     user.password = String(password);
   }
@@ -352,7 +407,84 @@ const getUserApplications = asyncHandler(async (req, res) => {
   });
 });
 
+const verifyUserAccount = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.params.id);
+  if (!user) {
+    throw new ApiError(404, 'User account not found.');
+  }
+
+  if (String(user._id) === String(req.user._id)) {
+    throw new ApiError(
+      400,
+      'You cannot modify the verification status of your own administrator account.'
+    );
+  }
+
+  const rawStatus = req.body?.accountStatus || req.body?.status;
+  const targetStatus = rawStatus ? String(rawStatus).trim() : '';
+  if (!['Approved', 'Rejected'].includes(targetStatus)) {
+    throw new ApiError(
+      400,
+      'Verification status must be either Approved or Rejected.',
+      [
+        {
+          field: 'accountStatus',
+          message: 'Account status must be Approved or Rejected.',
+        },
+      ]
+    );
+  }
+
+  const trimmedReason =
+    typeof req.body?.rejectionReason === 'string'
+      ? req.body.rejectionReason.trim().slice(0, 500)
+      : '';
+
+  user.accountStatus = targetStatus;
+  user.isActive = targetStatus === 'Approved';
+  user.rejectionReason = targetStatus === 'Rejected' ? trimmedReason : '';
+  user.verifiedBy = req.user._id;
+  user.verifiedAt = new Date();
+
+  await user.save();
+
+  await logActivity({
+    req,
+    user: req.user,
+    action: targetStatus === 'Approved' ? 'ACCOUNT_APPROVED' : 'ACCOUNT_REJECTED',
+    entity: 'User',
+    entityId: user._id,
+    details: `${targetStatus} account registration for ${user.name} (${user.email}, ${user.department}).${
+      trimmedReason ? ` Reason: ${trimmedReason}` : ''
+    }`,
+  });
+
+  return res.status(200).json({
+    success: true,
+    message:
+      targetStatus === 'Approved'
+        ? `Account for ${user.name} has been verified and approved.`
+        : `Account registration for ${user.name} has been rejected.`,
+    data: user.toJSON(),
+  });
+});
+
 const updateMyProfile = asyncHandler(async (req, res) => {
+  if (!req.user || req.user.role !== 'admin') {
+    await logActivity({
+      req,
+      user: req.user,
+      action: 'ACCESS_DENIED',
+      entity: 'User',
+      entityId: req.user ? req.user._id : null,
+      details: 'Employee attempted to modify restricted profile fields.',
+    });
+    throw new ApiError(
+      403,
+      'Forbidden: employee profile details are read-only and can only be modified by an administrator.'
+    );
+  }
+
   const user = await User.findById(req.user._id);
   if (!user) {
     throw new ApiError(404, 'User account not found.');
@@ -418,6 +550,7 @@ module.exports = {
   getUserById,
   createUser,
   updateUser,
+  verifyUserAccount,
   deleteUser,
   getUserApplications,
   updateMyProfile,

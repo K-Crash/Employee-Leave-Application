@@ -42,8 +42,9 @@ beforeEach(async () => {
     email: 'alpha@cvsu.edu.ph',
     password: 'Employee@12345',
     role: 'employee',
-    department: 'Department of Information Technology',
+    department: 'Department of Information Technology (DIT)',
     position: 'Professor',
+    sex: 'Female',
   });
 
   empB = await User.create({
@@ -53,6 +54,7 @@ beforeEach(async () => {
     role: 'employee',
     department: 'Department of Computer Science',
     position: 'Instructor',
+    sex: 'Male',
   });
 
   maternityType = await LeaveType.create({

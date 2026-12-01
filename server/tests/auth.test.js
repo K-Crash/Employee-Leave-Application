@@ -23,7 +23,32 @@ afterAll(async () => {
 });
 
 describe('Auth API (/api/auth)', () => {
-  test('POST /api/auth/register creates an employee account (201) and ignores role injection', async () => {
+  test('POST /api/auth/register requires Male or Female sex, creates Pending Verification account (201), blocks login until approved, and ignores role injection', async () => {
+    const missingSexRes = await request(app)
+      .post('/api/auth/register')
+      .set(CSRF_HEADER)
+      .send({
+        name: 'No Sex User',
+        email: 'nosex@cvsu.edu.ph',
+        password: 'Password@123',
+        department: 'Department of Information Technology (DIT)',
+        position: 'Professor',
+      });
+    expect(missingSexRes.status).toBe(400);
+
+    const invalidSexRes = await request(app)
+      .post('/api/auth/register')
+      .set(CSRF_HEADER)
+      .send({
+        name: 'Invalid Sex User',
+        email: 'invalidsex@cvsu.edu.ph',
+        password: 'Password@123',
+        department: 'Department of Information Technology (DIT)',
+        position: 'Professor',
+        sex: 'Other',
+      });
+    expect(invalidSexRes.status).toBe(400);
+
     const res = await request(app)
       .post('/api/auth/register')
       .set(CSRF_HEADER)
@@ -31,16 +56,34 @@ describe('Auth API (/api/auth)', () => {
         name: 'Prof. Carlo Espineli',
         email: 'carlo.espineli@cvsu.edu.ph',
         password: 'Password@123',
-        department: 'Department of Information Technology',
+        department: 'Department of Information Technology (DIT)',
         position: 'Professor',
+        sex: 'Male',
         role: 'admin',
       });
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
     expect(res.body.data.email).toBe('carlo.espineli@cvsu.edu.ph');
+    expect(res.body.data.sex).toBe('Male');
     expect(res.body.data.role).toBe('employee');
+    expect(res.body.data.department).toBe(
+      'Department of Information Technology (DIT)'
+    );
+    expect(res.body.data.accountStatus).toBe('Pending Verification');
+    expect(res.body.data.isActive).toBe(false);
     expect(res.body.data.password).toBeUndefined();
+
+    // Pending Verification account cannot log in (403)
+    const pendingLogin = await request(app)
+      .post('/api/auth/login')
+      .set(CSRF_HEADER)
+      .send({
+        email: 'carlo.espineli@cvsu.edu.ph',
+        password: 'Password@123',
+      });
+    expect(pendingLogin.status).toBe(403);
+    expect(pendingLogin.body.message).toMatch(/pending verification/i);
   });
 
   test('POST /api/auth/register rejects duplicate email with 409 and weak password with 400', async () => {
@@ -60,8 +103,9 @@ describe('Auth API (/api/auth)', () => {
         name: 'Another User',
         email: 'EXISTING@cvsu.edu.ph',
         password: 'Password@123',
-        department: 'Department of Information Technology',
+        department: 'Department of Information Technology (DIT)',
         position: 'Instructor',
+        sex: 'Female',
       });
     expect(dupRes.status).toBe(409);
 
@@ -72,8 +116,9 @@ describe('Auth API (/api/auth)', () => {
         name: 'Weak Password User',
         email: 'weak@cvsu.edu.ph',
         password: 'short',
-        department: 'Department of Information Technology',
+        department: 'Department of Information Technology (DIT)',
         position: 'Instructor',
+        sex: 'Female',
       });
     expect(weakRes.status).toBe(400);
     expect(weakRes.body.errors.length).toBeGreaterThan(0);
@@ -191,5 +236,63 @@ describe('Auth API (/api/auth)', () => {
 
     expect(eleventhRes.status).toBe(429);
     expect(eleventhRes.body.success).toBe(false);
+  });
+
+  test('POST /api/auth/register strictly accepts only official @cvsu.edu.ph email addresses', async () => {
+    const invalidEmails = [
+      'student@gmail.com',
+      'employee@yahoo.com',
+      'user@outlook.com',
+      'user@hotmail.com',
+      'user@cvsu.edu.ph.example.com',
+      'user@fakecvsu.edu.ph',
+      'user@cvsu.edu.ph.fake.com',
+    ];
+
+    for (const badEmail of invalidEmails) {
+      const res = await request(app)
+        .post('/api/auth/register')
+        .set(CSRF_HEADER)
+        .send({
+          name: 'Test Employee',
+          email: badEmail,
+          password: 'Password@123',
+          department: 'Department of Information Technology (DIT)',
+          position: 'Instructor',
+          sex: 'Female',
+        });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(
+        'Please use your official CvSU email address ending in @cvsu.edu.ph.'
+      );
+    }
+
+    const lowerRes = await request(app)
+      .post('/api/auth/register')
+      .set(CSRF_HEADER)
+      .send({
+        name: 'Lowercase CvSU User',
+        email: '  student@cvsu.edu.ph  ',
+        password: 'Password@123',
+        department: 'Department of Information Technology (DIT)',
+        position: 'Instructor',
+        sex: 'Female',
+      });
+    expect(lowerRes.status).toBe(201);
+    expect(lowerRes.body.data.email).toBe('student@cvsu.edu.ph');
+
+    const upperRes = await request(app)
+      .post('/api/auth/register')
+      .set(CSRF_HEADER)
+      .send({
+        name: 'Uppercase CvSU User',
+        email: 'employee@CVSU.EDU.PH',
+        password: 'Password@123',
+        department: 'Department of Information Technology (DIT)',
+        position: 'Professor',
+        sex: 'Male',
+      });
+    expect(upperRes.status).toBe(201);
+    expect(upperRes.body.data.email).toBe('employee@cvsu.edu.ph');
   });
 });

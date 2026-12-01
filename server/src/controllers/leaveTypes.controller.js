@@ -3,12 +3,16 @@ const LeaveApplication = require('../models/LeaveApplication');
 const ApiError = require('../utils/apiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { logActivity } = require('../utils/logActivity');
+const { isLeaveTypeAllowedForSex } = require('../utils/parentalLeave');
 
 const listLeaveTypes = asyncHandler(async (req, res) => {
   const showAll = req.user.role === 'admin' && req.query.all === 'true';
   const filter = showAll ? {} : { isActive: true };
 
-  const items = await LeaveType.find(filter).sort({ typeName: 1 });
+  let items = await LeaveType.find(filter).sort({ typeName: 1 });
+  if (req.user.role === 'employee') {
+    items = items.filter((lt) => isLeaveTypeAllowedForSex(lt, req.user.sex));
+  }
   return res.status(200).json({
     success: true,
     message: 'Leave types retrieved successfully.',
