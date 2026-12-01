@@ -2,6 +2,41 @@ const env = require('../config/env');
 const ApiError = require('../utils/apiError');
 
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const LOCAL_ORIGIN_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+
+function isOriginAllowed(candidateOrigin, req) {
+  if (!candidateOrigin) return true;
+
+  const allowedList = String(env.clientOrigin || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (allowedList.includes(candidateOrigin)) {
+    return true;
+  }
+
+  const forwardedProto =
+    req && req.headers && req.headers['x-forwarded-proto']
+      ? String(req.headers['x-forwarded-proto']).split(',')[0].trim()
+      : '';
+  const proto = forwardedProto || (req ? req.protocol : 'https');
+  const requestHost =
+    req && req.headers && req.headers.host
+      ? `${proto}://${req.headers.host}`
+      : '';
+  if (requestHost && candidateOrigin === requestHost) {
+    return true;
+  }
+
+  const isLocalConfig =
+    !env.isProd || allowedList.some((o) => LOCAL_ORIGIN_REGEX.test(o));
+  if (isLocalConfig && LOCAL_ORIGIN_REGEX.test(candidateOrigin)) {
+    return true;
+  }
+
+  return false;
+}
 
 function csrfGuard(req, _res, next) {
   if (!STATE_CHANGING_METHODS.has(req.method)) {
@@ -23,11 +58,9 @@ function csrfGuard(req, _res, next) {
   // 2. If Origin or Referer header is provided by the browser, verify it matches allowed origin
   const originHeader = req.headers.origin;
   const refererHeader = req.headers.referer;
-  const allowedOrigin = env.clientOrigin;
 
-  if (originHeader && allowedOrigin) {
-    const requestHost = req.headers.host ? `${req.protocol}://${req.headers.host}` : '';
-    if (originHeader !== allowedOrigin && originHeader !== requestHost) {
+  if (originHeader) {
+    if (!isOriginAllowed(originHeader, req)) {
       return next(
         new ApiError(
           403,
@@ -35,11 +68,10 @@ function csrfGuard(req, _res, next) {
         )
       );
     }
-  } else if (refererHeader && allowedOrigin) {
+  } else if (refererHeader) {
     try {
       const refOrigin = new URL(refererHeader).origin;
-      const requestHost = req.headers.host ? `${req.protocol}://${req.headers.host}` : '';
-      if (refOrigin !== allowedOrigin && refOrigin !== requestHost) {
+      if (!isOriginAllowed(refOrigin, req)) {
         return next(
           new ApiError(
             403,
@@ -56,3 +88,4 @@ function csrfGuard(req, _res, next) {
 }
 
 module.exports = csrfGuard;
+module.exports.isOriginAllowed = isOriginAllowed;

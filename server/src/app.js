@@ -9,13 +9,14 @@ const env = require('./config/env');
 const { createSessionMiddleware } = require('./config/session');
 const { apiRateLimiter } = require('./middleware/rateLimiters');
 const csrfGuard = require('./middleware/csrfGuard');
+const { isOriginAllowed } = require('./middleware/csrfGuard');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 const apiRoutes = require('./routes');
 
 const app = express();
 
-if (env.isProd) {
+if (env.isProd || process.env.VERCEL) {
   app.set('trust proxy', 1);
 }
 
@@ -26,11 +27,11 @@ app.use(
   })
 );
 
-// 2. CORS (supports credentials from CLIENT_ORIGIN)
+// 2. CORS (supports credentials from CLIENT_ORIGIN and local dev origins)
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || origin === env.clientOrigin) {
+      if (isOriginAllowed(origin)) {
         return callback(null, true);
       }
       return callback(null, false);

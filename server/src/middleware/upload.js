@@ -1,11 +1,14 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
 const env = require('../config/env');
 const ApiError = require('../utils/apiError');
 
-const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
+const UPLOADS_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'cvsu-leave-uploads')
+  : path.resolve(__dirname, '../../uploads');
 if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
